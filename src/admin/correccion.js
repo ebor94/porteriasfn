@@ -1,3 +1,5 @@
+import { destinoDesde, errorDestino } from '@/utils/referencia'
+
 // Corrección completa de un evento por el admin, sin Vue. El servidor vuelve a validar todo; esto evita
 // enviar cuerpos que sabe que va a rechazar y arma el conductor y la referencia como los espera.
 const texto = (v) => {
@@ -11,6 +13,7 @@ export function formularioCorreccion(e) {
   return {
     motivoId: e.motivo_id,
     referencia: { asistenciaId: e.asistencia_id ?? null, exequiaId: e.exequia_id ?? null, texto: e.referencia_texto || '', etiqueta: etiquetaReferencia(e.referencia) },
+    destino: destinoDesde(e.referencia),
     conductor: {
       modo: propio ? (e.conductor_otro ? 'otro' : 'ad') : 'proveedor',
       usuario: propio && !e.conductor_otro ? e.conductor_usuario : null,
@@ -42,22 +45,30 @@ const conductorActual = (e) => ({
   empresa: e.empresa ?? null
 })
 
+const destinoACuerpo = (d) => ({
+  destino_sede_id: d.sedeId || null,
+  destino_texto: !d.sedeId && d.otro ? texto(d.texto) : null
+})
+
 // Bloque de referencia a enviar, o null si no cambió. El servidor conserva la referencia del evento sin
 // volver a resolverla cuando no llega ningún campo de referencia, así que solo se valida si viaja.
 function referenciaACambiar(f, e, motivo) {
   const r = f.referencia
   const tipoRef = motivo ? motivo.tipo_referencia : 'NINGUNA'
+  const conAsistencia = tipoRef === 'ASISTENCIA' || tipoRef === 'TRASLADO'
   const referencia = {
     motivo_id: f.motivoId,
-    asistencia_id: tipoRef === 'ASISTENCIA' ? r.asistenciaId : null,
+    asistencia_id: conAsistencia ? r.asistenciaId : null,
     exequia_id: tipoRef === 'EXEQUIA' ? r.exequiaId : null,
-    referencia_texto: tipoRef === 'TEXTO' ? texto(r.texto) : null
+    referencia_texto: tipoRef === 'TEXTO' ? texto(r.texto) : null,
+    ...(tipoRef === 'TRASLADO' ? destinoACuerpo(f.destino) : {})
   }
   const refActual = {
     motivo_id: e.motivo_id,
-    asistencia_id: tipoRef === 'ASISTENCIA' ? e.asistencia_id ?? null : null,
+    asistencia_id: conAsistencia ? e.asistencia_id ?? null : null,
     exequia_id: tipoRef === 'EXEQUIA' ? e.exequia_id ?? null : null,
-    referencia_texto: tipoRef === 'TEXTO' ? e.referencia_texto ?? null : null
+    referencia_texto: tipoRef === 'TEXTO' ? e.referencia_texto ?? null : null,
+    ...(tipoRef === 'TRASLADO' ? destinoACuerpo(destinoDesde(e.referencia)) : {})
   }
   return JSON.stringify(referencia) !== JSON.stringify(refActual) ? referencia : null
 }
@@ -66,9 +77,13 @@ export function validarCorreccion(f, e, motivo) {
   if (!f.motivoId || !motivo) return 'Elige el motivo'
   const r = f.referencia
   if (motivo.referencia_obligatoria && referenciaACambiar(f, e, motivo)) {
-    if (motivo.tipo_referencia === 'ASISTENCIA' && !r.asistenciaId) return 'Selecciona la asistencia'
+    if ((motivo.tipo_referencia === 'ASISTENCIA' || motivo.tipo_referencia === 'TRASLADO') && !r.asistenciaId) return 'Selecciona la asistencia'
     if (motivo.tipo_referencia === 'EXEQUIA' && !r.exequiaId) return 'Selecciona la exequia'
     if (motivo.tipo_referencia === 'TEXTO' && !texto(r.texto)) return 'Escribe la referencia'
+  }
+  if (motivo.tipo_referencia === 'TRASLADO' && r.asistenciaId && referenciaACambiar(f, e, motivo)) {
+    const errorDeDestino = errorDestino(f.destino)
+    if (errorDeDestino) return errorDeDestino
   }
   const c = f.conductor
   if (e.tipo_vehiculo !== 'PROPIO') {

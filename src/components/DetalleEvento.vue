@@ -35,6 +35,7 @@ async function abrirCorreccion() {
   error.value = ''
   editando.value = true
   motivosCargados.value = false
+  auth.cargarSedes().catch(() => {})
   try {
     const lista = await catalogos.motivos(props.evento.tipo_vehiculo, props.evento.sentido)
     // El motivo actual puede estar inactivo o ya no aplicar a este vehículo: se ofrece igual para no perderlo.
@@ -54,6 +55,7 @@ function elegirMotivo(id) {
   f.referencia = f.motivoId === props.evento.motivo_id
     ? formularioCorreccion(props.evento).referencia
     : { asistenciaId: null, exequiaId: null, texto: '', etiqueta: '' }
+  f.destino = f.motivoId === props.evento.motivo_id ? formularioCorreccion(props.evento).destino : { sedeId: null, otro: false, texto: '' }
 }
 
 const buscarConductor = async (q) => {
@@ -63,6 +65,14 @@ const buscarConductor = async (q) => {
   return t ? lista.filter((c) => tiene(c.nombre) || tiene(c.usuario)) : lista
 }
 const buscarAsistencia = (q) => catalogos.asistencias(q || undefined)
+const buscarAsistenciaTraslado = (q) => catalogos.asistencias(q || undefined, 'TRASLADO')
+// El select del destino: el id de una sede, 'otro' o vacío.
+const destinoElegido = computed(() => (f.destino.sedeId ? String(f.destino.sedeId) : f.destino.otro ? 'otro' : ''))
+function elegirDestino(valor) {
+  f.destino = valor === 'otro'
+    ? { sedeId: null, otro: true, texto: f.destino.otro ? f.destino.texto : '' }
+    : valor ? { sedeId: Number(valor), otro: false, texto: '' } : { sedeId: null, otro: false, texto: '' }
+}
 const buscarExequia = (q) => catalogos.exequias({ q: q || undefined, placa: props.evento.placa })
 
 function cancelarCorreccion() {
@@ -127,6 +137,9 @@ async function anular(motivoAnulacion) {
           <dt class="font-semibold">Referencia</dt>
           <dd>{{ evento.referencia ? [evento.referencia.codigo, evento.referencia.nombre_ser_querido].filter(Boolean).join(' · ') : evento.referencia_texto }}</dd>
         </template>
+        <template v-if="evento.referencia && evento.referencia.tipo === 'TRASLADO' && evento.referencia.destino">
+          <dt class="font-semibold">Destino</dt><dd data-test="detalle-destino">{{ evento.referencia.destino }}</dd>
+        </template>
         <dt class="font-semibold">Conductor</dt><dd>{{ evento.conductor_nombre }}{{ evento.conductor_otro ? ' (otro)' : '' }}{{ evento.conductor_documento ? ` · ${evento.conductor_documento}` : '' }}</dd>
         <template v-if="evento.empresa"><dt class="font-semibold">Empresa</dt><dd>{{ evento.empresa }}</dd></template>
         <template v-if="evento.kilometraje !== null && evento.kilometraje !== undefined"><dt class="font-semibold">Kilometraje</dt><dd>{{ evento.kilometraje }}</dd></template>
@@ -166,6 +179,23 @@ async function anular(motivoAnulacion) {
             :seleccionado="f.referencia.exequiaId" placeholder="Exequia"
             @elegir="(x) => (f.referencia = { asistenciaId: null, exequiaId: x.id, texto: '', etiqueta: `${x.asistencia_codigo} · ${x.nombre_ser_querido}` })"
           />
+        </template>
+        <template v-else-if="motivo && motivo.tipo_referencia === 'TRASLADO'">
+          <p v-if="f.referencia.etiqueta" class="text-gray-700">Elegida: {{ f.referencia.etiqueta }}</p>
+          <ListaBuscable
+            :buscar="buscarAsistenciaTraslado" :etiqueta="(a) => `${a.codigo} · ${a.nombre_ser_querido}`" :clave="(a) => a.id"
+            :seleccionado="f.referencia.asistenciaId" placeholder="Asistencia (encofrado, encuentro o velación)"
+            @elegir="(a) => (f.referencia = { asistenciaId: a.id, exequiaId: null, texto: '', etiqueta: `${a.codigo} · ${a.nombre_ser_querido}` })"
+          />
+          <div>
+            <label class="etiqueta" for="c-destino">Destino</label>
+            <select id="c-destino" :value="destinoElegido" class="campo" data-test="correccion-destino" @change="elegirDestino($event.target.value)">
+              <option value="" disabled>Elige el destino</option>
+              <option v-for="s in auth.sedes" :key="s.id" :value="String(s.id)">{{ s.nombre }}</option>
+              <option value="otro">Otro</option>
+            </select>
+          </div>
+          <input v-if="f.destino.otro" v-model="f.destino.texto" class="campo" maxlength="150" aria-label="¿A dónde va?" placeholder="¿A dónde va?" data-test="correccion-destino-texto" />
         </template>
         <div v-else-if="motivo && motivo.tipo_referencia === 'TEXTO'">
           <label class="etiqueta" for="c-ref">Referencia</label>

@@ -9,7 +9,8 @@ export const REFERENCIAS = [
   { valor: 'NINGUNA', texto: 'Ninguna' },
   { valor: 'ASISTENCIA', texto: 'Asistencia' },
   { valor: 'EXEQUIA', texto: 'Exequia' },
-  { valor: 'TEXTO', texto: 'Texto libre' }
+  { valor: 'TEXTO', texto: 'Texto libre' },
+  { valor: 'TRASLADO', texto: 'Traslado (asistencia y destino)' }
 ]
 const BOOLEANOS = [...TIPOS.map((t) => t.campo), ...SENTIDOS.map((s) => s.campo), 'referencia_obligatoria', 'activo']
 const CODIGO = /^[A-Z0-9_]{2,40}$/

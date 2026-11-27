@@ -23,8 +23,9 @@ export const useCatalogosStore = defineStore('catalogos', {
       return this.cacheado(`motivos:${tipoVehiculo}:${sentido}`, async () =>
         (await porteria.get('/catalogos/motivos', { params: { tipo_vehiculo: tipoVehiculo, sentido } })).data)
     },
-    async asistencias(q) {
-      return (await porteria.get('/catalogos/asistencias', { params: { q } })).data
+    // para: 'TRASLADO' lista las asistencias en encofrado, encuentro o velación.
+    async asistencias(q, para) {
+      return (await porteria.get('/catalogos/asistencias', { params: para ? { q, para } : { q } })).data
     },
     async exequias({ q, placa }) {
       return (await porteria.get('/catalogos/exequias', { params: { q, placa } })).data

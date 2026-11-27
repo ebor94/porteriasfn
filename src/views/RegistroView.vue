@@ -13,7 +13,7 @@ import { useEventosStore } from '@/stores/eventos'
 import { normalizarPlaca } from '@/utils/placa'
 import { nuevaClave } from '@/utils/clave'
 import { esNavegacionDeHistorial } from '@/utils/rutas'
-import { estadoInicial, aplicarSugerencia, elegirMotivo, pasosPara, validarPaso, construirCuerpo, detalleInconsistencia } from '@/registro/modelo'
+import { estadoInicial, aplicarSugerencia, elegirMotivo, pasosPara, validarPaso, construirCuerpo, detalleInconsistencia, etiquetaDestino } from '@/registro/modelo'
 
 const route = useRoute()
 const router = useRouter()
@@ -219,6 +219,18 @@ function usarOtro() {
   estado.conductor = { modo: 'otro', usuario: null, nombre: '', documento: '' }
 }
 const buscarAsistencia = (q) => catalogos.asistencias(q || undefined)
+const buscarAsistenciaTraslado = (q) => catalogos.asistencias(q || undefined, 'TRASLADO')
+function elegirDestinoSede(id) {
+  estado.destino = { sedeId: id, otro: false, texto: '' }
+}
+function elegirDestinoOtro() {
+  estado.destino = { sedeId: null, otro: true, texto: estado.destino.otro ? estado.destino.texto : '' }
+}
+const destino = computed(() => etiquetaDestino(estado.destino, auth.nombreSede))
+// Las sedes del destino: ya vienen del login; si no, se piden una vez al entrar al paso.
+watch(() => motivo.value && motivo.value.tipo_referencia === 'TRASLADO', (traslado) => {
+  if (traslado) auth.cargarSedes().catch(() => {})
+}, { immediate: true })
 const buscarExequia = (q) => catalogos.exequias({ q: q || undefined, placa: estado.placa })
 function elegirAsistencia(a) {
   estado.referencia = { asistenciaId: a.id, exequiaId: null, texto: '', etiqueta: `${a.codigo} · ${a.nombre_ser_querido}` }
@@ -325,6 +337,30 @@ const etiquetaExequia = (x) => `${x.es_de_la_placa ? '★ ' : ''}${x.tipo || 'Ex
             :seleccionado="estado.referencia.exequiaId" placeholder="Código o ser querido" inmediata @elegir="elegirExequia"
           />
         </template>
+        <template v-else-if="motivo.tipo_referencia === 'TRASLADO'">
+          <p class="etiqueta">Asistencia (encofrado, encuentro o velación)</p>
+          <ListaBuscable
+            :buscar="buscarAsistenciaTraslado" :etiqueta="(a) => `${a.codigo} · ${a.nombre_ser_querido}`" :clave="(a) => a.id"
+            :seleccionado="estado.referencia.asistenciaId" placeholder="Código, ser querido o contrato" inmediata @elegir="elegirAsistencia"
+          />
+          <p class="etiqueta pt-2">Destino</p>
+          <div class="grid grid-cols-2 gap-2" data-test="registro-destinos">
+            <button
+              v-for="s in auth.sedes" :key="s.id" type="button" class="btn border-2"
+              :class="estado.destino.sedeId === s.id ? 'bg-primary-700 text-white border-primary-700' : 'bg-white border-gray-300'"
+              :aria-pressed="String(estado.destino.sedeId === s.id)" :data-test="`registro-destino-sede-${s.id}`" @click="elegirDestinoSede(s.id)"
+            >{{ s.nombre }}</button>
+            <button
+              type="button" class="btn border-2"
+              :class="estado.destino.otro ? 'bg-primary-700 text-white border-primary-700' : 'bg-white border-gray-300'"
+              :aria-pressed="String(estado.destino.otro)" data-test="registro-destino-otro" @click="elegirDestinoOtro"
+            >Otro</button>
+          </div>
+          <div v-if="estado.destino.otro">
+            <label class="etiqueta" for="destinotexto">¿A dónde va?</label>
+            <input id="destinotexto" v-model="estado.destino.texto" class="campo" maxlength="150" data-test="registro-destino-texto" />
+          </div>
+        </template>
         <template v-else>
           <label class="etiqueta" for="reftexto">Referencia</label>
           <input id="reftexto" v-model="estado.referencia.texto" class="campo" maxlength="255" data-test="registro-referencia-texto" />
@@ -348,6 +384,7 @@ const etiquetaExequia = (x) => `${x.es_de_la_placa ? '★ ' : ''}${x.tipo || 'Ex
         <p v-if="!esPropio">Empresa: {{ estado.empresa }}</p>
         <p>Motivo: {{ motivo ? motivo.nombre : '' }}</p>
         <p v-if="motivo && motivo.tipo_referencia !== 'NINGUNA' && (estado.referencia.etiqueta || estado.referencia.texto)">Referencia: {{ estado.referencia.etiqueta || estado.referencia.texto }}</p>
+        <p v-if="motivo && motivo.tipo_referencia === 'TRASLADO' && destino">Destino: {{ destino }}</p>
         <p v-if="estado.kilometraje">Kilometraje: {{ estado.kilometraje }}</p>
         <p v-if="estado.observaciones">Observaciones: {{ estado.observaciones }}</p>
       </section>

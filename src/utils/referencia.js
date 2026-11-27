@@ -8,5 +8,25 @@ export function referenciaLegible(e) {
   if (r && r.tipo === 'EXEQUIA') {
     return `Exequia ${unir([r.codigo, r.nombre_ser_querido, r.tipo_exequia, [r.fecha, r.hora].filter(Boolean).join(' ')])}`
   }
+  if (r && r.tipo === 'TRASLADO') {
+    const base = `Traslado ${unir([r.codigo, r.nombre_ser_querido])}`
+    return r.destino ? `${base} → ${r.destino}` : base
+  }
   return (e.referencia_texto || '').trim()
+}
+
+export const destinoVacio = () => ({ sedeId: null, otro: false, texto: '' })
+
+/** Destino guardado en el snapshot de un traslado, como lo editan los formularios: una sede u "otro" escrito. */
+export function destinoDesde(ref) {
+  if (!ref || ref.tipo !== 'TRASLADO') return destinoVacio()
+  if (ref.destino_sede_id) return { sedeId: ref.destino_sede_id, otro: false, texto: '' }
+  return ref.destino ? { sedeId: null, otro: true, texto: ref.destino } : destinoVacio()
+}
+
+/** Error del destino de un traslado ya con asistencia, o null. */
+export function errorDestino(d) {
+  if (d.sedeId) return null
+  if (!d.otro) return 'Elige el destino'
+  return String(d.texto ?? '').trim() ? null : 'Escribe el destino'
 }

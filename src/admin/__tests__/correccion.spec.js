@@ -1,9 +1,10 @@
-import { test, expect } from 'vitest'
+import { test, expect, describe } from 'vitest'
 import { formularioCorreccion, validarCorreccion, cambiosCorreccion } from '@/admin/correccion'
 
 const NINGUNA = { id: 6, tipo_referencia: 'NINGUNA', referencia_obligatoria: false }
 const TEXTO = { id: 3, tipo_referencia: 'TEXTO', referencia_obligatoria: true }
 const ASIST = { id: 1, tipo_referencia: 'ASISTENCIA', referencia_obligatoria: true }
+const TRASLADO = { id: 7, tipo_referencia: 'TRASLADO', referencia_obligatoria: true }
 
 const propio = {
   id: 10, tipo_vehiculo: 'PROPIO', sentido: 'SALIDA', placa: 'ABC123', motivo_id: 6, asistencia_id: null, exequia_id: null,
@@ -17,7 +18,7 @@ const proveedor = {
 
 test('el formulario parte del evento', () => {
   expect(formularioCorreccion(propio)).toEqual({
-    motivoId: 6, referencia: { asistenciaId: null, exequiaId: null, texto: '', etiqueta: '' },
+    motivoId: 6, referencia: { asistenciaId: null, exequiaId: null, texto: '', etiqueta: '' }, destino: { sedeId: null, otro: false, texto: '' },
     conductor: { modo: 'ad', usuario: 'jperez', nombre: 'Juan Pérez', documento: '' }, empresa: '', kilometraje: '1200', observaciones: ''
   })
   expect(formularioCorreccion(proveedor).conductor).toEqual({ modo: 'proveedor', usuario: null, nombre: 'Luis', documento: '1090' })
@@ -72,4 +73,35 @@ test('la referencia solo se valida si viaja: un motivo que luego pasó a obligat
   const f = { ...formularioCorreccion(viejo), kilometraje: '1300' }
   expect(validarCorreccion(f, viejo, ASIST)).toBeNull()
   expect(cambiosCorreccion(f, viejo, ASIST)).toEqual({ kilometraje: 1300 })
+})
+
+describe('traslado', () => {
+  const traslado = {
+    ...propio, id: 12, motivo_id: 7, asistencia_id: 30,
+    referencia: { tipo: 'TRASLADO', codigo: 'A-30', nombre_ser_querido: 'Luis', destino_sede_id: 2, destino: 'Sede Norte' }
+  }
+
+  test('el formulario trae el destino y sin cambios no hay cuerpo', () => {
+    expect(formularioCorreccion(traslado).destino).toEqual({ sedeId: 2, otro: false, texto: '' })
+    expect(cambiosCorreccion(formularioCorreccion(traslado), traslado, TRASLADO)).toBeNull()
+  })
+
+  test('cambiar el destino envía la referencia del traslado', () => {
+    const f = { ...formularioCorreccion(traslado), destino: { sedeId: null, otro: true, texto: ' Ocaña ' } }
+    expect(validarCorreccion(f, traslado, TRASLADO)).toBeNull()
+    expect(cambiosCorreccion(f, traslado, TRASLADO)).toEqual({
+      motivo_id: 7, asistencia_id: 30, exequia_id: null, referencia_texto: null, destino_sede_id: null, destino_texto: 'Ocaña'
+    })
+  })
+
+  test('pasar a traslado exige asistencia y destino', () => {
+    const f = { ...formularioCorreccion(propio), motivoId: 7 }
+    expect(validarCorreccion(f, propio, TRASLADO)).toBe('Selecciona la asistencia')
+    const conAsistencia = { ...f, referencia: { ...f.referencia, asistenciaId: 30 } }
+    expect(validarCorreccion(conAsistencia, propio, TRASLADO)).toBe('Elige el destino')
+    expect(validarCorreccion({ ...conAsistencia, destino: { sedeId: null, otro: true, texto: '' } }, propio, TRASLADO)).toBe('Escribe el destino')
+    expect(cambiosCorreccion({ ...conAsistencia, destino: { sedeId: 2, otro: false, texto: '' } }, propio, TRASLADO)).toMatchObject({
+      motivo_id: 7, asistencia_id: 30, destino_sede_id: 2, destino_texto: null
+    })
+  })
 })

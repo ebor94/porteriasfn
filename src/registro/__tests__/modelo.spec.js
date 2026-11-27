@@ -1,11 +1,12 @@
 // src/registro/__tests__/modelo.spec.js
 import { test, expect, describe } from 'vitest'
-import { estadoInicial, aplicarSugerencia, elegirMotivo, pasosPara, validarPaso, construirCuerpo, detalleInconsistencia } from '@/registro/modelo'
+import { estadoInicial, aplicarSugerencia, elegirMotivo, pasosPara, validarPaso, construirCuerpo, detalleInconsistencia, etiquetaDestino } from '@/registro/modelo'
 
 const NINGUNA = { id: 1, tipo_referencia: 'NINGUNA', referencia_obligatoria: false }
 const ASIST = { id: 2, tipo_referencia: 'ASISTENCIA', referencia_obligatoria: true }
 const EXEQ = { id: 3, tipo_referencia: 'EXEQUIA', referencia_obligatoria: true }
 const TEXTO = { id: 4, tipo_referencia: 'TEXTO', referencia_obligatoria: true }
+const TRASLADO = { id: 6, tipo_referencia: 'TRASLADO', referencia_obligatoria: true }
 
 const propio = (extra = {}) => ({
   placa: 'ABC123', tipo_vehiculo: 'PROPIO', vehiculo: { id: 9 }, vehiculo_externo: null,
@@ -220,4 +221,55 @@ test('la clave viaja como clave_cliente solo si existe', () => {
   expect(estadoInicial().clave).toBeNull()
   expect(construirCuerpo(estado, null)).not.toHaveProperty('clave_cliente')
   expect(construirCuerpo({ ...estado, clave: 'k-12345678' }, null).clave_cliente).toBe('k-12345678')
+})
+
+describe('traslado de seres queridos', () => {
+  const base = () => ({ ...estadoInicial('SALIDA'), placa: 'ABC123', sugerencia: { placa: 'ABC123', vehiculo: { id: 9 } }, tipo: 'PROPIO', tipoConocido: true,
+    motivoId: 6, conductor: { modo: 'ad', usuario: 'jperez', nombre: 'Juan', documento: '' } })
+  const conAsistencia = (destino) => ({ ...base(), referencia: { asistenciaId: 30, exequiaId: null, texto: '', etiqueta: 'H360-30 · Luis' }, destino })
+
+  test('el destino empieza vacío y cambiar de motivo lo limpia', () => {
+    expect(estadoInicial().destino).toEqual({ sedeId: null, otro: false, texto: '' })
+    const e = conAsistencia({ sedeId: 2, otro: false, texto: '' })
+    elegirMotivo(e, 1)
+    expect(e.destino).toEqual({ sedeId: null, otro: false, texto: '' })
+  })
+
+  test('pide la asistencia y el destino (una sede u "otro" escrito)', () => {
+    expect(pasosPara({ ...base() }, TRASLADO)).toContain('referencia')
+    expect(validarPaso('referencia', base(), TRASLADO)).toBe('Elige la asistencia')
+    expect(validarPaso('referencia', conAsistencia({ sedeId: null, otro: false, texto: '' }), TRASLADO)).toBe('Elige el destino')
+    expect(validarPaso('referencia', conAsistencia({ sedeId: null, otro: true, texto: '  ' }), TRASLADO)).toBe('Escribe el destino')
+    expect(validarPaso('referencia', conAsistencia({ sedeId: 2, otro: false, texto: '' }), TRASLADO)).toBeNull()
+    expect(validarPaso('referencia', conAsistencia({ sedeId: null, otro: true, texto: 'Ocaña' }), TRASLADO)).toBeNull()
+  })
+
+  test('envía la asistencia y la sede o el texto del destino', () => {
+    expect(construirCuerpo(conAsistencia({ sedeId: 2, otro: false, texto: 'ignorado' }), TRASLADO)).toMatchObject({ motivo_id: 6, asistencia_id: 30, destino_sede_id: 2 })
+    expect(construirCuerpo(conAsistencia({ sedeId: 2, otro: false, texto: '' }), TRASLADO)).not.toHaveProperty('destino_texto')
+    const otro = construirCuerpo(conAsistencia({ sedeId: null, otro: true, texto: ' Cementerio Central ' }), TRASLADO)
+    expect(otro).toMatchObject({ asistencia_id: 30, destino_texto: 'Cementerio Central' })
+    expect(otro).not.toHaveProperty('destino_sede_id')
+    expect(construirCuerpo(conAsistencia({ sedeId: 2, otro: false, texto: '' }), ASIST)).not.toHaveProperty('destino_sede_id')
+  })
+
+  test('la propuesta de un traslado trae su destino', () => {
+    const e = estadoInicial()
+    aplicarSugerencia(e, propio({ propuesta: { ...propio().propuesta, motivo: { id: 6 }, asistencia_id: 30,
+      referencia: { tipo: 'TRASLADO', codigo: 'H360-30', nombre_ser_querido: 'Luis', destino_sede_id: null, destino: 'Ocaña' } } }))
+    expect(e.destino).toEqual({ sedeId: null, otro: true, texto: 'Ocaña' })
+    const f = estadoInicial()
+    aplicarSugerencia(f, propio({ propuesta: { ...propio().propuesta, referencia: { tipo: 'TRASLADO', destino_sede_id: 2, destino: 'Norte' } } }))
+    expect(f.destino).toEqual({ sedeId: 2, otro: false, texto: '' })
+    const g = estadoInicial()
+    aplicarSugerencia(g, propio())
+    expect(g.destino).toEqual({ sedeId: null, otro: false, texto: '' })
+  })
+
+  test('etiquetaDestino', () => {
+    const nombreSede = (id) => (id === 2 ? 'Sede Norte' : '')
+    expect(etiquetaDestino({ sedeId: 2, otro: false, texto: '' }, nombreSede)).toBe('Sede Norte')
+    expect(etiquetaDestino({ sedeId: null, otro: true, texto: ' Ocaña ' }, nombreSede)).toBe('Ocaña')
+    expect(etiquetaDestino({ sedeId: null, otro: false, texto: '' }, nombreSede)).toBe('')
+  })
 })

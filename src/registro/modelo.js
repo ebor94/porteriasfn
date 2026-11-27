@@ -2,8 +2,14 @@
 // qué cuerpo se envía a POST /eventos. El servidor vuelve a validar todo.
 import { normalizarPlaca } from '@/utils/placa'
 import { horaCorta } from '@/utils/fechas'
+import { destinoVacio, destinoDesde, errorDestino } from '@/utils/referencia'
 
 export const PASOS = ['placa', 'tipo', 'conductor', 'motivo', 'referencia', 'detalles', 'confirmar']
+
+export function etiquetaDestino(d, nombreSede) {
+  if (d.sedeId) return nombreSede(d.sedeId) || `Sede #${d.sedeId}`
+  return d.otro ? String(d.texto ?? '').trim() : ''
+}
 
 export function estadoInicial(sentido = null) {
   return {
@@ -19,6 +25,8 @@ export function estadoInicial(sentido = null) {
     guardarEnCatalogo: false,
     motivoId: null,
     referencia: { asistenciaId: null, exequiaId: null, texto: '', etiqueta: '' },
+    // Solo para el motivo de traslado: una sede, u "otro" con el destino escrito.
+    destino: destinoVacio(),
     kilometraje: '',
     observaciones: '',
     // Se fija al primer envío y se conserva en los reintentos de ese mismo registro.
@@ -46,6 +54,7 @@ export function aplicarSugerencia(estado, s) {
       texto: p.referencia_texto || '',
       etiqueta: etiquetaReferencia(p.referencia)
     }
+    estado.destino = destinoDesde(p.referencia)
     estado.conductor = p.conductor_otro
       ? { modo: 'otro', usuario: null, nombre: p.conductor_nombre || '', documento: '' }
       : { modo: 'ad', usuario: p.conductor_usuario || null, nombre: p.conductor_nombre || '', documento: '' }
@@ -57,7 +66,10 @@ export function aplicarSugerencia(estado, s) {
 
 // Cambiar de motivo (o quedarse sin él) invalida la referencia elegida para el anterior.
 export function elegirMotivo(estado, id) {
-  if (estado.motivoId !== id) estado.referencia = { asistenciaId: null, exequiaId: null, texto: '', etiqueta: '' }
+  if (estado.motivoId !== id) {
+    estado.referencia = { asistenciaId: null, exequiaId: null, texto: '', etiqueta: '' }
+    estado.destino = destinoVacio()
+  }
   estado.motivoId = id
 }
 
@@ -73,6 +85,12 @@ export function pasosPara(estado, motivo) {
 
 const texto = (v) => String(v ?? '').trim()
 const vacio = (v) => !texto(v)
+
+// Igual que el servidor: sin asistencia vale solo si el motivo no la exige; con asistencia, el destino es obligatorio.
+function validarTraslado(estado, motivo) {
+  if (!estado.referencia.asistenciaId) return motivo.referencia_obligatoria ? 'Elige la asistencia' : null
+  return errorDestino(estado.destino)
+}
 
 export function validarPaso(paso, estado, motivo) {
   switch (paso) {
@@ -95,6 +113,7 @@ export function validarPaso(paso, estado, motivo) {
     case 'motivo':
       return estado.motivoId ? null : 'Elige el motivo'
     case 'referencia': {
+      if (motivo && motivo.tipo_referencia === 'TRASLADO') return validarTraslado(estado, motivo)
       if (!motivo || !motivo.referencia_obligatoria) return null
       const r = estado.referencia
       if (motivo.tipo_referencia === 'ASISTENCIA') return r.asistenciaId ? null : 'Elige la asistencia'
@@ -135,6 +154,11 @@ export function construirCuerpo(estado, motivo, { forzar = false } = {}) {
   if (motivo && motivo.tipo_referencia === 'ASISTENCIA' && r.asistenciaId) cuerpo.asistencia_id = r.asistenciaId
   if (motivo && motivo.tipo_referencia === 'EXEQUIA' && r.exequiaId) cuerpo.exequia_id = r.exequiaId
   if (motivo && motivo.tipo_referencia === 'TEXTO' && !vacio(r.texto)) cuerpo.referencia_texto = texto(r.texto)
+  if (motivo && motivo.tipo_referencia === 'TRASLADO' && r.asistenciaId) {
+    cuerpo.asistencia_id = r.asistenciaId
+    if (estado.destino.sedeId) cuerpo.destino_sede_id = estado.destino.sedeId
+    else if (estado.destino.otro && !vacio(estado.destino.texto)) cuerpo.destino_texto = texto(estado.destino.texto)
+  }
   if (!vacio(estado.observaciones)) cuerpo.observaciones = texto(estado.observaciones)
   if (estado.clave) cuerpo.clave_cliente = estado.clave
   if (forzar) cuerpo.forzar = true

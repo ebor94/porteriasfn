@@ -174,3 +174,30 @@ test('el motivo actual que ya no aplica se ofrece marcado así', async () => {
   expect(opciones).toContain('Viejo (ya no aplica)')
   expect(opciones.some((t) => t.includes('(inactivo)'))).toBe(false)
 })
+
+test('traslado: muestra el destino y lo corrige a una sede', async () => {
+  const TRASLADO = { id: 8, nombre: 'Traslado de seres queridos', tipo_referencia: 'TRASLADO', referencia_obligatoria: true }
+  const base = porteria.get.getMockImplementation()
+  porteria.get.mockImplementation(async (url, cfg) => {
+    if (url === '/catalogos/motivos') return { data: [...MOTIVOS, TRASLADO] }
+    if (url === '/catalogos/sedes') return { data: [{ id: 1, nombre: 'Norte' }, { id: 2, nombre: 'Sur' }] }
+    return base(url, cfg)
+  })
+  const e = evento({
+    motivo_id: 8, motivo: { id: 8, nombre: 'Traslado de seres queridos' }, asistencia_id: 30,
+    referencia: { tipo: 'TRASLADO', codigo: 'A-30', nombre_ser_querido: 'Luis', destino_sede_id: null, destino: 'Ocaña' }
+  })
+  porteria.patch.mockResolvedValue({ data: e })
+  const w = montar(e)
+  await flushPromises()
+  expect(w.get('[data-test=detalle-destino]').text()).toBe('Ocaña')
+  await w.get('[data-test=detalle-corregir]').trigger('click')
+  await flushPromises()
+  expect(w.get('[data-test=correccion-destino-texto]').element.value).toBe('Ocaña')
+  await w.get('[data-test=correccion-destino]').setValue('2')
+  await w.get('[data-test=correccion-guardar]').trigger('click')
+  await flushPromises()
+  expect(porteria.patch).toHaveBeenCalledWith('/eventos/10', {
+    motivo_id: 8, asistencia_id: 30, exequia_id: null, referencia_texto: null, destino_sede_id: 2, destino_texto: null
+  })
+})

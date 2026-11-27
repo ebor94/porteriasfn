@@ -551,3 +551,45 @@ test('la respuesta vieja del catálogo no se muestra si se siguió escribiendo',
   await flushPromises()
   expect(w.find('[data-test=registro-proveedor]').exists()).toBe(false)
 })
+
+test('traslado de seres queridos: asistencia en traslado y destino "otro" escrito', async () => {
+  const TRASLADO = { id: 7, codigo: 'TRASLADO_SERES_QUERIDOS', nombre: 'Traslado de seres queridos', tipo_referencia: 'TRASLADO', referencia_obligatoria: true }
+  const base = porteria.get.getMockImplementation()
+  porteria.get.mockImplementation(async (url, cfg) => {
+    if (url === '/catalogos/motivos') return { data: [TRASLADO] }
+    if (url === '/catalogos/asistencias') return { data: [{ id: 30, codigo: 'H360-30', nombre_ser_querido: 'Luis', estado: 'SALA' }] }
+    return base(url, cfg)
+  })
+  porteria.post.mockResolvedValueOnce({ data: { id: 3, sentido: 'SALIDA', placa: 'ABC123' } })
+  const { w } = await montar()
+  await w.get('[data-test=registro-placa]').setValue('abc-123')
+  await w.get('[data-test=registro-consultar]').trigger('click')
+  await flushPromises()
+  await avanzar(w)
+  await vi.advanceTimersByTimeAsync(300)
+  await flushPromises()
+  await w.get('[data-test=buscable-item]').trigger('click')
+  await avanzar(w)
+  await w.get('[data-test=registro-motivo-7]').trigger('click')
+  await avanzar(w)
+  expect(w.find('[data-test=paso-referencia]').exists()).toBe(true)
+  await vi.advanceTimersByTimeAsync(300)
+  await flushPromises()
+  expect(porteria.get).toHaveBeenCalledWith('/catalogos/asistencias', { params: { q: undefined, para: 'TRASLADO' } })
+  await w.get('[data-test=buscable-item]').trigger('click')
+  await avanzar(w)
+  expect(w.get('[data-test=registro-error]').text()).toBe('Elige el destino')
+  await w.get('[data-test=registro-destino-sede-1]').trigger('click')
+  expect(w.get('[data-test=registro-destino-sede-1]').attributes('aria-pressed')).toBe('true')
+  await w.get('[data-test=registro-destino-otro]').trigger('click')
+  expect(w.get('[data-test=registro-destino-sede-1]').attributes('aria-pressed')).toBe('false')
+  await w.get('[data-test=registro-destino-texto]').setValue('Cementerio Central')
+  await avanzar(w)
+  await avanzar(w)
+  expect(w.get('[data-test=paso-confirmar]').text()).toContain('Destino: Cementerio Central')
+  await avanzar(w)
+  expect(porteria.post).toHaveBeenCalledWith('/eventos', expect.objectContaining({
+    motivo_id: 7, asistencia_id: 30, destino_texto: 'Cementerio Central'
+  }))
+  expect(porteria.post.mock.calls[0][1]).not.toHaveProperty('destino_sede_id')
+})
