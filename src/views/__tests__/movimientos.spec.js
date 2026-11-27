@@ -16,9 +16,9 @@ beforeEach(() => {
   vi.clearAllMocks()
   useAuthStore().usuario = { usuario: 'g1', nombre: 'G', rol: 'guarda', sede: { id: 1, nombre: 'Norte' } }
   porteria.get.mockResolvedValue({ data: { items: [
-    { id: 1, sentido: 'SALIDA', placa: 'CAR1', tipo_vehiculo: 'PROPIO', motivo: { nombre: 'Tanqueo' }, conductor_nombre: 'Juan', registrado_por: 'g1', registrado_at: reciente(), anulado: false, inconsistente: false },
-    { id: 2, sentido: 'INGRESO', placa: 'XYZ1', tipo_vehiculo: 'PROVEEDOR', motivo: { nombre: 'Entrega' }, conductor_nombre: 'Ana', registrado_por: 'otro', registrado_at: reciente(), anulado: false, inconsistente: true },
-    { id: 3, sentido: 'SALIDA', placa: 'CAR3', tipo_vehiculo: 'PROPIO', motivo: { nombre: 'Lavado' }, conductor_nombre: 'Luis', registrado_por: 'g1', registrado_at: reciente(), anulado: true, inconsistente: false }
+    { id: 1, sentido: 'SALIDA', placa: 'CAR1', tipo_vehiculo: 'PROPIO', motivo: { nombre: 'Tanqueo' }, conductor_nombre: 'Juan', referencia_texto: 'Factura 4411', observaciones: 'Lleva la llanta de repuesto', registrado_por: 'g1', registrado_at: reciente(), anulado: false, inconsistente: false },
+    { id: 2, sentido: 'INGRESO', placa: 'XYZ1', tipo_vehiculo: 'PROVEEDOR', motivo: { nombre: 'Entrega' }, conductor_nombre: 'Ana', referencia: { tipo: 'ASISTENCIA', codigo: 'A-12', nombre_ser_querido: 'María Pérez' }, registrado_por: 'otro', registrado_at: reciente(), anulado: false, inconsistente: true },
+    { id: 3, sentido: 'SALIDA', placa: 'CAR3', tipo_vehiculo: 'PROPIO', motivo: { nombre: 'Lavado' }, conductor_nombre: 'Luis', anulado_motivo: 'Placa equivocada', registrado_por: 'g1', registrado_at: reciente(), anulado: true, inconsistente: false }
   ], total: 3 } })
 })
 
@@ -206,4 +206,17 @@ test('oculta "Cargar más" cuando la última página no trajo filas nuevas', asy
   await w.get('[data-test=movimientos-mas]').trigger('click')
   await flushPromises()
   expect(w.find('[data-test=movimientos-mas]').exists()).toBe(false)
+})
+
+test('muestra la referencia, las observaciones y el motivo de anulación de cada movimiento', async () => {
+  const w = montar()
+  await flushPromises()
+  const filas = w.findAll('[data-test=movimiento-fila]')
+  expect(filas[0].get('[data-test=movimiento-referencia]').text()).toBe('Referencia: Factura 4411')
+  expect(filas[0].get('[data-test=movimiento-observaciones]').text()).toBe('Observaciones: Lleva la llanta de repuesto')
+  expect(filas[0].find('[data-test=movimiento-anulado-motivo]').exists()).toBe(false)
+  expect(filas[1].get('[data-test=movimiento-referencia]').text()).toBe('Referencia: Asistencia A-12 · María Pérez')
+  expect(filas[1].find('[data-test=movimiento-observaciones]').exists()).toBe(false)
+  expect(filas[2].find('[data-test=movimiento-referencia]').exists()).toBe(false)
+  expect(filas[2].get('[data-test=movimiento-anulado-motivo]').text()).toBe('Motivo de la anulación: Placa equivocada')
 })

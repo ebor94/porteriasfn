@@ -7,6 +7,7 @@ import { useEventosStore } from '@/stores/eventos'
 import { useAuthStore } from '@/stores/auth'
 import { horaCorta } from '@/utils/fechas'
 import { puedeEditar } from '@/utils/permisos'
+import { referenciaLegible } from '@/utils/referencia'
 
 const eventos = useEventosStore()
 const auth = useAuthStore()
@@ -93,6 +94,9 @@ async function aceptar(valor) {
           <span v-else-if="e.inconsistente" class="rounded-lg bg-amber-100 text-amber-900 px-2 py-1 text-sm" data-test="movimiento-inconsistente">Inconsistente</span>
         </div>
         <p class="text-gray-700">{{ e.motivo ? e.motivo.nombre : '' }} · {{ e.conductor_nombre }}<template v-if="e.kilometraje !== null && e.kilometraje !== undefined"> · {{ e.kilometraje }} km</template></p>
+        <p v-if="referenciaLegible(e)" class="text-gray-700 break-words" data-test="movimiento-referencia"><span class="font-semibold">Referencia:</span> {{ referenciaLegible(e) }}</p>
+        <p v-if="e.observaciones" class="text-gray-700 whitespace-pre-line break-words" data-test="movimiento-observaciones"><span class="font-semibold">Observaciones:</span> {{ e.observaciones }}</p>
+        <p v-if="e.anulado && e.anulado_motivo" class="text-gray-700 break-words" data-test="movimiento-anulado-motivo"><span class="font-semibold">Motivo de la anulación:</span> {{ e.anulado_motivo }}</p>
         <div v-if="puedeEditar(e, auth.usuario)" class="flex gap-2">
           <button v-if="e.tipo_vehiculo === 'PROPIO'" type="button" class="btn-secundario" data-test="movimiento-km" :disabled="procesando.has(e.id)" @click="abrir('km', e)">Corregir km</button>
           <button type="button" class="btn-peligro" data-test="movimiento-anular" :disabled="procesando.has(e.id)" @click="abrir('anular', e)">Anular</button>
