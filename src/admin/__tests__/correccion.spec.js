@@ -19,7 +19,7 @@ const proveedor = {
 test('el formulario parte del evento', () => {
   expect(formularioCorreccion(propio)).toEqual({
     motivoId: 6, referencia: { asistenciaId: null, exequiaId: null, texto: '', etiqueta: '' }, destino: { sedeId: null, otro: false, texto: '' },
-    opcion: null,
+    opcion: null, adicionales: [],
     conductor: { modo: 'ad', usuario: 'jperez', nombre: 'Juan Pérez', documento: '' }, empresa: '', kilometraje: '1200', observaciones: ''
   })
   expect(formularioCorreccion(proveedor).conductor).toEqual({ modo: 'proveedor', usuario: null, nombre: 'Luis', documento: '1090' })
@@ -43,11 +43,11 @@ test('cambiar el motivo envía la referencia completa del nuevo motivo', () => {
 test('cambiar el conductor envía el conductor completo', () => {
   const otro = { ...formularioCorreccion(propio), conductor: { modo: 'otro', usuario: null, nombre: 'Pedro', documento: '' } }
   expect(cambiosCorreccion(otro, propio, NINGUNA)).toEqual({
-    conductor_otro: true, conductor_usuario: null, conductor_nombre: 'Pedro', conductor_documento: null, empresa: null
+    conductor_otro: true, conductor_usuario: null, conductor_nombre: 'Pedro', conductor_documento: null, empresa: null, conductores_adicionales: []
   })
   const empresa = { ...formularioCorreccion(proveedor), empresa: 'Flores SAS' }
   expect(cambiosCorreccion(empresa, proveedor, TEXTO)).toEqual({
-    conductor_otro: false, conductor_usuario: null, conductor_nombre: 'Luis', conductor_documento: '1090', empresa: 'Flores SAS'
+    conductor_otro: false, conductor_usuario: null, conductor_nombre: 'Luis', conductor_documento: '1090', empresa: 'Flores SAS', conductores_adicionales: []
   })
 })
 
@@ -127,5 +127,39 @@ describe('motivo con opciones', () => {
   test('pasar a un motivo con opciones exige elegir una', () => {
     const f = { ...formularioCorreccion(propio), motivoId: 8, opcion: null }
     expect(validarCorreccion(f, propio, MASCOTAS)).toBe('Elige una opción')
+  })
+})
+
+describe('varias asistencias y conductores adicionales', () => {
+  const varias = {
+    ...propio, motivo_id: 1, asistencia_id: 50,
+    referencia: { tipo: 'ASISTENCIA', codigo: 'A-50', asistencias: [{ id: 50, codigo: 'A-50', nombre_ser_querido: 'Ana' }, { id: 51, codigo: 'A-51', nombre_ser_querido: 'Luis' }] },
+    conductores_adicionales: [{ conductor_usuario: null, conductor_nombre: 'Ana Ruiz', conductor_documento: '9', conductor_otro: true }]
+  }
+
+  test('el formulario trae la lista y sin cambios no viaja nada', () => {
+    const f = formularioCorreccion(varias)
+    expect(f.referencia.asistencias.map((a) => a.id)).toEqual([50, 51])
+    expect(f.adicionales).toEqual([{ modo: 'otro', usuario: null, nombre: 'Ana Ruiz', documento: '9' }])
+    expect(cambiosCorreccion(f, varias, ASIST)).toBeNull()
+  })
+
+  test('quitar una asistencia envía la que queda; agregar envía asistencia_ids', () => {
+    const f = formularioCorreccion(varias)
+    const una = { ...f, referencia: { ...f.referencia, asistenciaId: 51, asistencias: [f.referencia.asistencias[1]] } }
+    expect(cambiosCorreccion(una, varias, ASIST)).toEqual({ motivo_id: 1, asistencia_id: 51, exequia_id: null, referencia_texto: null })
+    const sola = { ...propio, motivo_id: 1, asistencia_id: 50, referencia: { tipo: 'ASISTENCIA', codigo: 'A-50', nombre_ser_querido: 'Ana' } }
+    const g = formularioCorreccion(sola)
+    const mas = { ...g, referencia: { ...g.referencia, asistencias: [{ id: 50, etiqueta: 'A-50 · Ana' }, { id: 52, etiqueta: 'A-52' }] } }
+    expect(cambiosCorreccion(mas, sola, ASIST)).toEqual({ motivo_id: 1, asistencia_id: 50, asistencia_ids: [50, 52], exequia_id: null, referencia_texto: null })
+  })
+
+  test('quitar el conductor adicional envía el bloque del conductor', () => {
+    const f = { ...formularioCorreccion(varias), adicionales: [] }
+    expect(cambiosCorreccion(f, varias, ASIST)).toEqual({
+      conductor_otro: false, conductor_usuario: 'jperez', conductor_nombre: 'Juan Pérez', conductor_documento: null, empresa: null, conductores_adicionales: []
+    })
+    const malo = { ...formularioCorreccion(varias), adicionales: [{ modo: 'otro', usuario: null, nombre: '', documento: '' }] }
+    expect(validarCorreccion(malo, varias, ASIST)).toBe('Escribe el nombre del conductor adicional')
   })
 })

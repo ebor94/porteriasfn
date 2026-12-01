@@ -80,7 +80,7 @@ test('cambia el conductor a otro de la lista', async () => {
   await w.get('[data-test=correccion-guardar]').trigger('click')
   await flushPromises()
   expect(porteria.patch).toHaveBeenCalledWith('/eventos/10', {
-    conductor_otro: false, conductor_usuario: 'mgomez', conductor_nombre: 'María Gómez', conductor_documento: null, empresa: null
+    conductor_otro: false, conductor_usuario: 'mgomez', conductor_nombre: 'María Gómez', conductor_documento: null, empresa: null, conductores_adicionales: []
   })
 })
 
@@ -125,7 +125,7 @@ test('volver al motivo original recupera su referencia', async () => {
   await flushPromises()
   await w.get('[data-test=correccion-motivo]').setValue('6')
   await w.get('[data-test=correccion-motivo]').setValue('1')
-  expect(w.text()).toContain('Elegida: A-77 · Ana')
+  expect(w.get('[data-test=correccion-asistencias]').text()).toContain('A-77 · Ana')
   await w.get('[data-test=correccion-km]').setValue('1250')
   await w.get('[data-test=correccion-guardar]').trigger('click')
   await flushPromises()
@@ -161,7 +161,7 @@ test('corrige la empresa de un proveedor con el conductor completo', async () =>
   await w.get('[data-test=correccion-guardar]').trigger('click')
   await flushPromises()
   expect(porteria.patch).toHaveBeenCalledWith('/eventos/10', {
-    conductor_otro: false, conductor_usuario: null, conductor_nombre: 'Luis', conductor_documento: '1090', empresa: 'Flores SAS'
+    conductor_otro: false, conductor_usuario: null, conductor_nombre: 'Luis', conductor_documento: '1090', empresa: 'Flores SAS', conductores_adicionales: []
   })
 })
 
@@ -220,4 +220,31 @@ test('motivo con opciones: muestra la opción y la corrige', async () => {
   expect(porteria.patch).toHaveBeenCalledWith('/eventos/10', {
     motivo_id: 9, asistencia_id: null, exequia_id: null, referencia_texto: null, opcion: 'Incineración colectiva'
   })
+})
+
+test('varias asistencias y conductores: los muestra y agrega un conductor', async () => {
+  const ASIST = { id: 1, nombre: 'Seres queridos', tipo_referencia: 'ASISTENCIA', referencia_obligatoria: true }
+  const base = porteria.get.getMockImplementation()
+  porteria.get.mockImplementation(async (url, cfg) => (url === '/catalogos/motivos' ? { data: [ASIST, ...MOTIVOS] } : base(url, cfg)))
+  const e = evento({
+    motivo_id: 1, motivo: { id: 1, nombre: 'Seres queridos' }, asistencia_id: 50,
+    referencia: { tipo: 'ASISTENCIA', codigo: 'A-50', asistencias: [{ id: 50, codigo: 'A-50', nombre_ser_querido: 'Ana' }, { id: 51, codigo: 'A-51', nombre_ser_querido: 'Luis' }] },
+    conductores_adicionales: [{ conductor_usuario: null, conductor_nombre: 'Ana Ruiz', conductor_documento: '9', conductor_otro: true }]
+  })
+  porteria.patch.mockResolvedValue({ data: e })
+  const w = montar(e)
+  await flushPromises()
+  expect(w.get('[data-test=detalle-referencia]').text()).toBe('Asistencias A-50 · Ana; A-51 · Luis')
+  expect(w.get('[data-test=detalle-conductores]').text()).toContain('Ana Ruiz (otro) · 9')
+  await w.get('[data-test=detalle-corregir]').trigger('click')
+  await flushPromises()
+  await w.get('[data-test=correccion-agregar-conductor]').trigger('click')
+  await w.get('[data-test=correccion-adicional-1]').find('button.btn-secundario.w-full').trigger('click')
+  await w.get('[data-test=correccion-adicional-nombre-1]').setValue('Pedro Paz')
+  await w.get('[data-test=correccion-guardar]').trigger('click')
+  await flushPromises()
+  expect(porteria.patch).toHaveBeenCalledWith('/eventos/10', expect.objectContaining({
+    conductores_adicionales: [{ conductor_otro: true, conductor_nombre: 'Ana Ruiz', conductor_documento: '9' }, { conductor_otro: true, conductor_nombre: 'Pedro Paz' }]
+  }))
+  expect(porteria.patch.mock.calls[0][1]).not.toHaveProperty('asistencia_ids')
 })

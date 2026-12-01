@@ -8,7 +8,8 @@ import { useCatalogosStore } from '@/stores/catalogos'
 import { useConsultaStore } from '@/stores/consulta'
 import { fechaHora } from '@/utils/fechas'
 import { formularioCorreccion, validarCorreccion, cambiosCorreccion } from '@/admin/correccion'
-import { motivoLegible } from '@/utils/referencia'
+import { motivoLegible, referenciaLegible, alternarAsistencia, asistenciasDe } from '@/utils/referencia'
+import { conductorVacio, MAX_ADICIONALES } from '@/utils/conductores'
 import { tieneOpciones } from '@/registro/modelo'
 
 const props = defineProps({ evento: { type: Object, required: true } })
@@ -68,6 +69,7 @@ const buscarConductor = async (q) => {
   return t ? lista.filter((c) => tiene(c.nombre) || tiene(c.usuario)) : lista
 }
 const buscarAsistencia = (q) => catalogos.asistencias(q || undefined)
+const quienManeja = (c) => `${c.conductor_nombre}${c.conductor_otro ? ' (otro)' : ''}${c.conductor_documento ? ` · ${c.conductor_documento}` : ''}`
 const buscarAsistenciaTraslado = (q) => catalogos.asistencias(q || undefined, 'TRASLADO')
 // El select del destino: el id de una sede, 'otro' o vacío.
 const destinoElegido = computed(() => (f.destino.sedeId ? String(f.destino.sedeId) : f.destino.otro ? 'otro' : ''))
@@ -138,12 +140,16 @@ async function anular(motivoAnulacion) {
         <dt class="font-semibold">Motivo</dt><dd>{{ motivoLegible(evento) }}</dd>
         <template v-if="evento.referencia || evento.referencia_texto">
           <dt class="font-semibold">Referencia</dt>
-          <dd>{{ evento.referencia ? [evento.referencia.codigo, evento.referencia.nombre_ser_querido].filter(Boolean).join(' · ') : evento.referencia_texto }}</dd>
+          <dd data-test="detalle-referencia">{{ referenciaLegible(evento) }}</dd>
         </template>
         <template v-if="evento.referencia && evento.referencia.tipo === 'TRASLADO' && evento.referencia.destino">
           <dt class="font-semibold">Destino</dt><dd data-test="detalle-destino">{{ evento.referencia.destino }}</dd>
         </template>
-        <dt class="font-semibold">Conductor</dt><dd>{{ evento.conductor_nombre }}{{ evento.conductor_otro ? ' (otro)' : '' }}{{ evento.conductor_documento ? ` · ${evento.conductor_documento}` : '' }}</dd>
+        <dt class="font-semibold">{{ evento.conductores_adicionales && evento.conductores_adicionales.length ? 'Conductores' : 'Conductor' }}</dt>
+        <dd data-test="detalle-conductores">
+          <span class="block">{{ quienManeja(evento) }}</span>
+          <span v-for="(c, i) in evento.conductores_adicionales || []" :key="i" class="block">{{ quienManeja(c) }}</span>
+        </dd>
         <template v-if="evento.empresa"><dt class="font-semibold">Empresa</dt><dd>{{ evento.empresa }}</dd></template>
         <template v-if="evento.kilometraje !== null && evento.kilometraje !== undefined"><dt class="font-semibold">Kilometraje</dt><dd>{{ evento.kilometraje }}</dd></template>
         <template v-if="evento.inconsistente"><dt class="font-semibold">Inconsistencia</dt><dd>{{ INCONSISTENCIA[evento.inconsistencia_tipo] || 'Sí' }}</dd></template>
@@ -175,11 +181,16 @@ async function anular(motivoAnulacion) {
           </select>
         </div>
         <template v-if="motivo && motivo.tipo_referencia === 'ASISTENCIA'">
-          <p v-if="f.referencia.etiqueta" class="text-gray-700">Elegida: {{ f.referencia.etiqueta }}</p>
+          <ul v-if="asistenciasDe(f.referencia).length" class="space-y-1" data-test="correccion-asistencias">
+            <li v-for="a in asistenciasDe(f.referencia)" :key="a.id" class="flex items-center justify-between gap-3">
+              <span>{{ a.etiqueta }}</span>
+              <button type="button" class="btn-secundario" :data-test="`correccion-asistencia-quitar-${a.id}`" @click="f.referencia = alternarAsistencia(f.referencia, a)">Quitar</button>
+            </li>
+          </ul>
           <ListaBuscable
-            :buscar="buscarAsistencia" :etiqueta="(a) => `${a.codigo} · ${a.nombre_ser_querido}`" :clave="(a) => a.id"
-            :seleccionado="f.referencia.asistenciaId" placeholder="Asistencia"
-            @elegir="(a) => (f.referencia = { asistenciaId: a.id, exequiaId: null, texto: '', etiqueta: `${a.codigo} · ${a.nombre_ser_querido}` })"
+            :buscar="buscarAsistencia" :etiqueta="(a) => `${asistenciasDe(f.referencia).some((x) => x.id === a.id) ? '✓ ' : ''}${a.codigo} · ${a.nombre_ser_querido}`" :clave="(a) => a.id"
+            placeholder="Agregar o quitar asistencias"
+            @elegir="(a) => (f.referencia = alternarAsistencia(f.referencia, a))"
           />
         </template>
         <template v-else-if="motivo && motivo.tipo_referencia === 'EXEQUIA'">
@@ -237,6 +248,28 @@ async function anular(motivoAnulacion) {
           <div><label class="etiqueta" for="c-cnombre">Nombre del conductor</label><input id="c-cnombre" v-model="f.conductor.nombre" class="campo" maxlength="150" data-test="correccion-conductor-nombre" /></div>
           <div><label class="etiqueta" for="c-cdoc">Documento del conductor</label><input id="c-cdoc" v-model="f.conductor.documento" class="campo" maxlength="30" data-test="correccion-conductor-documento" /></div>
         </template>
+        <div v-for="(a, i) in f.adicionales" :key="i" class="tarjeta space-y-2" :data-test="`correccion-adicional-${i}`">
+          <div class="flex items-center justify-between gap-3">
+            <p class="etiqueta">Conductor {{ i + 2 }}</p>
+            <button type="button" class="btn-secundario" :data-test="`correccion-adicional-quitar-${i}`" @click="f.adicionales.splice(i, 1)">Quitar</button>
+          </div>
+          <template v-if="a.modo === 'ad'">
+            <ListaBuscable
+              :buscar="buscarConductor" :etiqueta="(c) => c.nombre" :clave="(c) => c.usuario" :seleccionado="a.usuario"
+              placeholder="Buscar conductor" inmediata @elegir="(c) => Object.assign(a, { modo: 'ad', usuario: c.usuario, nombre: c.nombre, documento: '' })"
+            />
+            <button type="button" class="btn-secundario w-full" @click="Object.assign(a, { modo: 'otro', usuario: null, nombre: '' })">Otro (no está en la lista)</button>
+          </template>
+          <template v-else>
+            <input v-model="a.nombre" class="campo" maxlength="150" placeholder="Nombre del conductor" :data-test="`correccion-adicional-nombre-${i}`" />
+            <input v-model="a.documento" class="campo" maxlength="30" :placeholder="a.modo === 'proveedor' ? 'Documento del conductor' : 'Documento (opcional)'" :data-test="`correccion-adicional-documento-${i}`" />
+            <button v-if="a.modo === 'otro'" type="button" class="btn-secundario w-full" @click="Object.assign(a, { modo: 'ad', usuario: null, nombre: '' })">Elegir de la lista</button>
+          </template>
+        </div>
+        <button
+          v-if="f.adicionales.length < MAX_ADICIONALES" type="button" class="btn-secundario w-full" data-test="correccion-agregar-conductor"
+          @click="f.adicionales.push(conductorVacio(esPropio))"
+        >Agregar otro conductor</button>
         <div>
           <label class="etiqueta" for="c-obs">Observaciones</label>
           <textarea id="c-obs" v-model="f.observaciones" rows="3" class="campo py-2" maxlength="500" data-test="correccion-observaciones" />

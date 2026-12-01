@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest'
-import { referenciaLegible, destinoDesde, motivoLegible } from '@/utils/referencia'
+import { referenciaLegible, destinoDesde, motivoLegible, asistenciasDe, alternarAsistencia, asistenciasDeEvento } from '@/utils/referencia'
 
 test('asistencia: código y ser querido', () => {
   expect(referenciaLegible({ referencia: { tipo: 'ASISTENCIA', codigo: 'A-12', nombre_ser_querido: 'María Pérez', contrato: 'C9' } }))
@@ -42,4 +42,30 @@ test('motivoLegible: nombre y, si hay, la opción elegida', () => {
   expect(motivoLegible({ motivo: { nombre: 'Mascotas' }, opcion: 'Cremación' })).toBe('Mascotas (Cremación)')
   expect(motivoLegible({ motivo: { nombre: 'Tanqueo' }, opcion: null })).toBe('Tanqueo')
   expect(motivoLegible({ motivo: null })).toBe('')
+})
+
+test('asistenciasDe y alternarAsistencia: varias asistencias en la referencia', () => {
+  const vacia = { asistenciaId: null, exequiaId: null, texto: '', etiqueta: '' }
+  expect(asistenciasDe(vacia)).toEqual([])
+  expect(asistenciasDe({ ...vacia, asistenciaId: 5, etiqueta: 'A-5 · Ana' })).toEqual([{ id: 5, etiqueta: 'A-5 · Ana' }])
+  const una = alternarAsistencia(vacia, { id: 5, codigo: 'A-5', nombre_ser_querido: 'Ana' })
+  expect(una).toEqual({ asistenciaId: 5, exequiaId: null, texto: '', etiqueta: 'A-5 · Ana', asistencias: [{ id: 5, etiqueta: 'A-5 · Ana' }] })
+  const dos = alternarAsistencia(una, { id: 6, codigo: 'A-6', nombre_ser_querido: 'Luis' })
+  expect(dos).toMatchObject({ asistenciaId: 5, etiqueta: 'A-5 · Ana; A-6 · Luis' })
+  expect(asistenciasDe(dos).map((a) => a.id)).toEqual([5, 6])
+  const sinPrimera = alternarAsistencia(dos, { id: 5 })
+  expect(sinPrimera).toMatchObject({ asistenciaId: 6, etiqueta: 'A-6 · Luis' })
+  expect(alternarAsistencia(sinPrimera, { id: 6 })).toMatchObject({ asistenciaId: null, etiqueta: '', asistencias: [] })
+})
+
+test('asistenciasDeEvento: la lista del snapshot o la única asistencia', () => {
+  expect(asistenciasDeEvento({ asistencia_id: null, referencia: null })).toEqual([])
+  expect(asistenciasDeEvento({ asistencia_id: 5, referencia: { tipo: 'ASISTENCIA', codigo: 'A-5', nombre_ser_querido: 'Ana' } })).toEqual([{ id: 5, etiqueta: 'A-5 · Ana' }])
+  expect(asistenciasDeEvento({ asistencia_id: 5, referencia: { tipo: 'ASISTENCIA', asistencias: [{ id: 5, codigo: 'A-5', nombre_ser_querido: 'Ana' }, { id: 6, codigo: 'A-6', nombre_ser_querido: 'Luis' }] } }))
+    .toEqual([{ id: 5, etiqueta: 'A-5 · Ana' }, { id: 6, etiqueta: 'A-6 · Luis' }])
+})
+
+test('referenciaLegible con varias asistencias', () => {
+  expect(referenciaLegible({ referencia: { tipo: 'ASISTENCIA', codigo: 'A-5', asistencias: [{ id: 5, codigo: 'A-5', nombre_ser_querido: 'Ana' }, { id: 6, codigo: 'A-6', nombre_ser_querido: 'Luis' }] } }))
+    .toBe('Asistencias A-5 · Ana; A-6 · Luis')
 })

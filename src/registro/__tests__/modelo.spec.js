@@ -299,3 +299,41 @@ describe('motivo con opciones', () => {
     expect(construirCuerpo({ ...base(), motivoId: 1, opcion: 'Cremación' }, NINGUNA)).not.toHaveProperty('opcion')
   })
 })
+
+describe('varias asistencias y varios conductores', () => {
+  const base = () => ({ ...estadoInicial('SALIDA'), placa: 'ABC123', sugerencia: { placa: 'ABC123', vehiculo: { id: 9 } }, tipo: 'PROPIO', tipoConocido: true,
+    motivoId: 2, conductor: { modo: 'ad', usuario: 'jperez', nombre: 'Juan', documento: '' } })
+  const dos = { asistenciaId: 50, exequiaId: null, texto: '', etiqueta: 'A-50 · Ana; A-51 · Luis', asistencias: [{ id: 50, etiqueta: 'A-50 · Ana' }, { id: 51, etiqueta: 'A-51 · Luis' }] }
+
+  test('empieza sin adicionales', () => {
+    expect(estadoInicial().adicionales).toEqual([])
+  })
+
+  test('varias asistencias viajan como asistencia_ids; una sola como asistencia_id', () => {
+    expect(validarPaso('referencia', { ...base(), referencia: dos }, ASIST)).toBeNull()
+    const cuerpo = construirCuerpo({ ...base(), referencia: dos }, ASIST)
+    expect(cuerpo).toMatchObject({ asistencia_ids: [50, 51] })
+    expect(cuerpo).not.toHaveProperty('asistencia_id')
+    const una = { ...dos, asistencias: [dos.asistencias[0]], etiqueta: 'A-50 · Ana' }
+    expect(construirCuerpo({ ...base(), referencia: una }, ASIST)).toMatchObject({ asistencia_id: 50 })
+    expect(validarPaso('referencia', { ...base(), referencia: { ...dos, asistenciaId: null, asistencias: [] } }, ASIST)).toBe('Elige la asistencia')
+  })
+
+  test('los conductores adicionales se validan en el paso del conductor y viajan en el cuerpo', () => {
+    const e = { ...base(), adicionales: [{ modo: 'ad', usuario: null, nombre: '', documento: '' }] }
+    expect(validarPaso('conductor', e, ASIST)).toBe('Elige el conductor adicional o quítalo')
+    e.adicionales = [{ modo: 'otro', usuario: null, nombre: 'Ana Ruiz', documento: '' }]
+    expect(validarPaso('conductor', e, ASIST)).toBeNull()
+    expect(construirCuerpo(e, NINGUNA)).toMatchObject({ conductores_adicionales: [{ conductor_otro: true, conductor_nombre: 'Ana Ruiz' }] })
+    expect(construirCuerpo(base(), NINGUNA)).not.toHaveProperty('conductores_adicionales')
+  })
+
+  test('la propuesta de la salida abierta trae las asistencias y los conductores adicionales', () => {
+    const f = estadoInicial()
+    aplicarSugerencia(f, propio({ propuesta: { ...propio().propuesta,
+      referencia: { tipo: 'ASISTENCIA', codigo: 'A-50', asistencias: [{ id: 50, codigo: 'A-50', nombre_ser_querido: 'Ana' }, { id: 51, codigo: 'A-51', nombre_ser_querido: 'Luis' }] },
+      conductores_adicionales: [{ conductor_usuario: 'lgomez', conductor_nombre: 'Luis Gómez', conductor_otro: false }] } }))
+    expect(f.referencia.asistencias.map((a) => a.id)).toEqual([50, 51])
+    expect(f.adicionales).toEqual([{ modo: 'ad', usuario: 'lgomez', nombre: 'Luis Gómez', documento: '' }])
+  })
+})

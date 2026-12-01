@@ -14,7 +14,8 @@ import { normalizarPlaca } from '@/utils/placa'
 import { nuevaClave } from '@/utils/clave'
 import { esNavegacionDeHistorial } from '@/utils/rutas'
 import { estadoInicial, aplicarSugerencia, elegirMotivo, pasosPara, validarPaso, construirCuerpo, detalleInconsistencia, etiquetaDestino, tieneOpciones } from '@/registro/modelo'
-import { motivoLegible } from '@/utils/referencia'
+import { motivoLegible, alternarAsistencia, asistenciasDe } from '@/utils/referencia'
+import { conductorVacio, MAX_ADICIONALES } from '@/utils/conductores'
 
 const route = useRoute()
 const router = useRouter()
@@ -233,9 +234,21 @@ watch(() => motivo.value && motivo.value.tipo_referencia === 'TRASLADO', (trasla
   if (traslado) auth.cargarSedes().catch(() => {})
 }, { immediate: true })
 const buscarExequia = (q) => catalogos.exequias({ q: q || undefined, placa: estado.placa })
+// Seres queridos: se pueden elegir varios; tocar uno ya elegido lo quita.
 function elegirAsistencia(a) {
+  estado.referencia = alternarAsistencia(estado.referencia, a)
+}
+function elegirAsistenciaTraslado(a) {
   estado.referencia = { asistenciaId: a.id, exequiaId: null, texto: '', etiqueta: `${a.codigo} · ${a.nombre_ser_querido}` }
 }
+function elegirAdicionalDeLista(a, c) {
+  Object.assign(a, { modo: 'ad', usuario: c.usuario, nombre: c.nombre, documento: '' })
+}
+const nombresConfirmar = computed(() => [estado.conductor.nombre || estado.conductor.usuario, ...estado.adicionales.map((a) => a.nombre)].filter(Boolean).join(', '))
+// Si cambia el tipo de vehículo, los adicionales que ya había no sirven (propio y proveedor se piden distinto).
+watch(() => estado.tipo, (nuevo, anterior) => {
+  if (anterior && nuevo !== anterior) estado.adicionales = []
+})
 function elegirExequia(x) {
   estado.referencia = { asistenciaId: null, exequiaId: x.id, texto: '', etiqueta: `${x.asistencia_codigo} · ${x.nombre_ser_querido}` }
 }
@@ -309,6 +322,28 @@ const etiquetaExequia = (x) => `${x.es_de_la_placa ? '★ ' : ''}${x.tipo || 'Ex
             Guardar esta placa para la próxima vez
           </label>
         </template>
+        <div v-for="(a, i) in estado.adicionales" :key="i" class="tarjeta space-y-2" :data-test="`registro-adicional-${i}`">
+          <div class="flex items-center justify-between gap-3">
+            <p class="etiqueta">Conductor {{ i + 2 }}</p>
+            <button type="button" class="btn-secundario" :data-test="`registro-adicional-quitar-${i}`" @click="estado.adicionales.splice(i, 1)">Quitar</button>
+          </div>
+          <template v-if="a.modo === 'ad'">
+            <ListaBuscable
+              :buscar="buscarConductor" :etiqueta="(c) => c.nombre" :clave="(c) => c.usuario"
+              :seleccionado="a.usuario" placeholder="Buscar conductor" inmediata @elegir="(c) => elegirAdicionalDeLista(a, c)"
+            />
+            <button type="button" class="btn-secundario w-full" :data-test="`registro-adicional-otro-${i}`" @click="Object.assign(a, { modo: 'otro', usuario: null, nombre: '' })">Otro (no está en la lista)</button>
+          </template>
+          <template v-else>
+            <input v-model="a.nombre" class="campo" maxlength="150" placeholder="Nombre del conductor" :data-test="`registro-adicional-nombre-${i}`" />
+            <input v-if="a.modo === 'proveedor'" v-model="a.documento" class="campo" maxlength="30" inputmode="numeric" placeholder="Documento del conductor" :data-test="`registro-adicional-documento-${i}`" />
+            <button v-if="a.modo === 'otro'" type="button" class="btn-secundario w-full" @click="Object.assign(a, { modo: 'ad', usuario: null, nombre: '' })">Elegir de la lista</button>
+          </template>
+        </div>
+        <button
+          v-if="estado.adicionales.length < MAX_ADICIONALES" type="button" class="btn-secundario w-full" data-test="registro-agregar-conductor"
+          @click="estado.adicionales.push(conductorVacio(esPropio))"
+        >Agregar otro conductor</button>
       </section>
 
       <section v-else-if="paso === 'motivo'" class="space-y-3" data-test="paso-motivo">
@@ -333,12 +368,18 @@ const etiquetaExequia = (x) => `${x.es_de_la_placa ? '★ ' : ''}${x.tipo || 'Ex
       </section>
 
       <section v-else-if="paso === 'referencia'" class="space-y-3" data-test="paso-referencia">
-        <p v-if="estado.referencia.etiqueta" class="tarjeta">Elegida: {{ estado.referencia.etiqueta }}</p>
+        <p v-if="estado.referencia.etiqueta && motivo.tipo_referencia !== 'ASISTENCIA'" class="tarjeta">Elegida: {{ estado.referencia.etiqueta }}</p>
         <template v-if="motivo.tipo_referencia === 'ASISTENCIA'">
-          <p class="etiqueta">Asistencia</p>
+          <ul v-if="asistenciasDe(estado.referencia).length" class="tarjeta space-y-2" data-test="registro-asistencias-elegidas">
+            <li v-for="a in asistenciasDe(estado.referencia)" :key="a.id" class="flex items-center justify-between gap-3">
+              <span>{{ a.etiqueta }}</span>
+              <button type="button" class="btn-secundario" :data-test="`registro-asistencia-quitar-${a.id}`" @click="elegirAsistencia(a)">Quitar</button>
+            </li>
+          </ul>
+          <p class="etiqueta">Asistencias (puedes elegir uno o más seres queridos)</p>
           <ListaBuscable
-            :buscar="buscarAsistencia" :etiqueta="(a) => `${a.codigo} · ${a.nombre_ser_querido}`" :clave="(a) => a.id"
-            :seleccionado="estado.referencia.asistenciaId" placeholder="Código, ser querido o contrato" inmediata @elegir="elegirAsistencia"
+            :buscar="buscarAsistencia" :etiqueta="(a) => `${asistenciasDe(estado.referencia).some((x) => x.id === a.id) ? '✓ ' : ''}${a.codigo} · ${a.nombre_ser_querido}`" :clave="(a) => a.id"
+            placeholder="Código, ser querido o contrato" inmediata @elegir="elegirAsistencia"
           />
         </template>
         <template v-else-if="motivo.tipo_referencia === 'EXEQUIA'">
@@ -352,7 +393,7 @@ const etiquetaExequia = (x) => `${x.es_de_la_placa ? '★ ' : ''}${x.tipo || 'Ex
           <p class="etiqueta">Asistencia (encofrado, encuentro o velación)</p>
           <ListaBuscable
             :buscar="buscarAsistenciaTraslado" :etiqueta="(a) => `${a.codigo} · ${a.nombre_ser_querido}`" :clave="(a) => a.id"
-            :seleccionado="estado.referencia.asistenciaId" placeholder="Código, ser querido o contrato" inmediata @elegir="elegirAsistencia"
+            :seleccionado="estado.referencia.asistenciaId" placeholder="Código, ser querido o contrato" inmediata @elegir="elegirAsistenciaTraslado"
           />
           <p class="etiqueta pt-2">Destino</p>
           <div class="grid grid-cols-2 gap-2" data-test="registro-destinos">
@@ -391,7 +432,7 @@ const etiquetaExequia = (x) => `${x.es_de_la_placa ? '★ ' : ''}${x.tipo || 'Ex
 
       <section v-else-if="paso === 'confirmar'" class="tarjeta space-y-1" data-test="paso-confirmar">
         <p class="text-xl font-bold">{{ estado.sentido === 'INGRESO' ? 'Ingreso' : 'Salida' }} · {{ estado.placa }}</p>
-        <p>Conductor: {{ estado.conductor.nombre || estado.conductor.usuario }}</p>
+        <p>{{ estado.adicionales.length ? 'Conductores' : 'Conductor' }}: {{ nombresConfirmar }}</p>
         <p v-if="!esPropio">Empresa: {{ estado.empresa }}</p>
         <p>Motivo: {{ motivo ? motivoLegible({ motivo, opcion: tieneOpciones(motivo) ? estado.opcion : null }) : '' }}</p>
         <p v-if="motivo && motivo.tipo_referencia !== 'NINGUNA' && (estado.referencia.etiqueta || estado.referencia.texto)">Referencia: {{ estado.referencia.etiqueta || estado.referencia.texto }}</p>

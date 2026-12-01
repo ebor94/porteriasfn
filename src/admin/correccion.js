@@ -1,4 +1,5 @@
-import { destinoDesde, errorDestino } from '@/utils/referencia'
+import { destinoDesde, errorDestino, asistenciasDe, asistenciasDeEvento } from '@/utils/referencia'
+import { adicionalesDesde, adicionalesACuerpo, errorAdicionales } from '@/utils/conductores'
 
 // Corrección completa de un evento por el admin, sin Vue. El servidor vuelve a validar todo; esto evita
 // enviar cuerpos que sabe que va a rechazar y arma el conductor y la referencia como los espera.
@@ -10,11 +11,15 @@ const etiquetaReferencia = (r) => (r ? [r.codigo, r.nombre_ser_querido].filter(B
 
 export function formularioCorreccion(e) {
   const propio = e.tipo_vehiculo === 'PROPIO'
+  const asistencias = asistenciasDeEvento(e)
+  const referencia = { asistenciaId: e.asistencia_id ?? null, exequiaId: e.exequia_id ?? null, texto: e.referencia_texto || '', etiqueta: etiquetaReferencia(e.referencia) }
+  if (asistencias.length > 1) Object.assign(referencia, { etiqueta: asistencias.map((a) => a.etiqueta).join('; '), asistencias })
   return {
     motivoId: e.motivo_id,
-    referencia: { asistenciaId: e.asistencia_id ?? null, exequiaId: e.exequia_id ?? null, texto: e.referencia_texto || '', etiqueta: etiquetaReferencia(e.referencia) },
+    referencia,
     destino: destinoDesde(e.referencia),
     opcion: e.opcion ?? null,
+    adicionales: adicionalesDesde(e.conductores_adicionales, propio),
     conductor: {
       modo: propio ? (e.conductor_otro ? 'otro' : 'ad') : 'proveedor',
       usuario: propio && !e.conductor_otro ? e.conductor_usuario : null,
@@ -27,7 +32,7 @@ export function formularioCorreccion(e) {
   }
 }
 
-function conductorDe(f, e) {
+function principalDe(f, e) {
   const c = f.conductor
   if (e.tipo_vehiculo !== 'PROPIO') {
     return { conductor_otro: false, conductor_usuario: null, conductor_nombre: texto(c.nombre), conductor_documento: texto(c.documento), empresa: texto(f.empresa) }
@@ -38,12 +43,16 @@ function conductorDe(f, e) {
   return { conductor_otro: false, conductor_usuario: c.usuario, conductor_nombre: texto(c.nombre), conductor_documento: null, empresa: null }
 }
 
+// Con cualquier cambio de conductores viaja todo el bloque: el principal y la lista completa de adicionales.
+const conductorDe = (f, e) => ({ ...principalDe(f, e), conductores_adicionales: adicionalesACuerpo(f.adicionales || []) })
+
 const conductorActual = (e) => ({
   conductor_otro: Boolean(e.conductor_otro),
   conductor_usuario: e.conductor_usuario ?? null,
   conductor_nombre: e.conductor_nombre ?? null,
   conductor_documento: e.conductor_documento ?? null,
-  empresa: e.empresa ?? null
+  empresa: e.empresa ?? null,
+  conductores_adicionales: adicionalesACuerpo(adicionalesDesde(e.conductores_adicionales, e.tipo_vehiculo === 'PROPIO'))
 })
 
 const conOpciones = (m) => Boolean(m && Array.isArray(m.opciones) && m.opciones.length)
@@ -59,9 +68,13 @@ function referenciaACambiar(f, e, motivo) {
   const r = f.referencia
   const tipoRef = motivo ? motivo.tipo_referencia : 'NINGUNA'
   const conAsistencia = tipoRef === 'ASISTENCIA' || tipoRef === 'TRASLADO'
+  // Seres queridos: varias asistencias viajan en asistencia_ids (la primera también en asistencia_id).
+  const idsNuevos = tipoRef === 'ASISTENCIA' ? asistenciasDe(r).map((a) => a.id) : []
+  const idsActuales = tipoRef === 'ASISTENCIA' ? asistenciasDeEvento(e).map((a) => a.id) : []
   const referencia = {
     motivo_id: f.motivoId,
-    asistencia_id: conAsistencia ? r.asistenciaId : null,
+    asistencia_id: tipoRef === 'ASISTENCIA' ? idsNuevos[0] ?? null : conAsistencia ? r.asistenciaId : null,
+    ...(idsNuevos.length > 1 ? { asistencia_ids: idsNuevos } : {}),
     exequia_id: tipoRef === 'EXEQUIA' ? r.exequiaId : null,
     referencia_texto: tipoRef === 'TEXTO' ? texto(r.texto) : null,
     ...(tipoRef === 'TRASLADO' ? destinoACuerpo(f.destino) : {}),
@@ -70,6 +83,7 @@ function referenciaACambiar(f, e, motivo) {
   const refActual = {
     motivo_id: e.motivo_id,
     asistencia_id: conAsistencia ? e.asistencia_id ?? null : null,
+    ...(idsActuales.length > 1 ? { asistencia_ids: idsActuales } : {}),
     exequia_id: tipoRef === 'EXEQUIA' ? e.exequia_id ?? null : null,
     referencia_texto: tipoRef === 'TEXTO' ? e.referencia_texto ?? null : null,
     ...(tipoRef === 'TRASLADO' ? destinoACuerpo(destinoDesde(e.referencia)) : {}),
@@ -82,7 +96,8 @@ export function validarCorreccion(f, e, motivo) {
   if (!f.motivoId || !motivo) return 'Elige el motivo'
   const r = f.referencia
   if (motivo.referencia_obligatoria && referenciaACambiar(f, e, motivo)) {
-    if ((motivo.tipo_referencia === 'ASISTENCIA' || motivo.tipo_referencia === 'TRASLADO') && !r.asistenciaId) return 'Selecciona la asistencia'
+    if (motivo.tipo_referencia === 'ASISTENCIA' && !asistenciasDe(r).length) return 'Selecciona la asistencia'
+    if (motivo.tipo_referencia === 'TRASLADO' && !r.asistenciaId) return 'Selecciona la asistencia'
     if (motivo.tipo_referencia === 'EXEQUIA' && !r.exequiaId) return 'Selecciona la exequia'
     if (motivo.tipo_referencia === 'TEXTO' && !texto(r.texto)) return 'Escribe la referencia'
   }
@@ -99,6 +114,8 @@ export function validarCorreccion(f, e, motivo) {
   } else if (!c.usuario) {
     return 'Selecciona el conductor'
   }
+  const errorDeAdicionales = errorAdicionales(f.adicionales || [], e.tipo_vehiculo === 'PROPIO' ? c : { ...c, modo: 'proveedor' })
+  if (errorDeAdicionales) return errorDeAdicionales
   if (f.kilometraje.trim() !== '' && !(/^\d{1,7}$/.test(f.kilometraje.trim()) && Number(f.kilometraje) <= 5000000)) return 'Kilometraje inválido'
   if (e.inconsistente && !texto(f.observaciones)) return 'El registro forzado necesita una observación'
   return null

@@ -2,7 +2,8 @@
 // qué cuerpo se envía a POST /eventos. El servidor vuelve a validar todo.
 import { normalizarPlaca } from '@/utils/placa'
 import { horaCorta } from '@/utils/fechas'
-import { destinoVacio, destinoDesde, errorDestino } from '@/utils/referencia'
+import { destinoVacio, destinoDesde, errorDestino, asistenciasDe, asistenciasDeEvento } from '@/utils/referencia'
+import { adicionalesDesde, adicionalesACuerpo, errorAdicionales } from '@/utils/conductores'
 
 export const PASOS = ['placa', 'tipo', 'conductor', 'motivo', 'referencia', 'detalles', 'confirmar']
 
@@ -21,6 +22,8 @@ export function estadoInicial(sentido = null) {
     tipo: null,
     tipoConocido: false,
     conductor: { modo: 'ad', usuario: null, nombre: '', documento: '' },
+    // Otros conductores del mismo vehículo (hasta 3), con la misma forma que el principal.
+    adicionales: [],
     empresa: '',
     guardarEnCatalogo: false,
     motivoId: null,
@@ -50,19 +53,23 @@ export function aplicarSugerencia(estado, s) {
   if (!p || estado.sentido !== s.sentido_sugerido) return
   if (p.motivo) estado.motivoId = p.motivo.id
   if (s.tipo_vehiculo === 'PROPIO') {
+    const asistencias = asistenciasDeEvento(p)
     estado.referencia = {
       asistenciaId: p.asistencia_id ?? null,
       exequiaId: p.exequia_id ?? null,
       texto: p.referencia_texto || '',
-      etiqueta: etiquetaReferencia(p.referencia)
+      etiqueta: asistencias.length > 1 ? asistencias.map((a) => a.etiqueta).join('; ') : etiquetaReferencia(p.referencia),
+      ...(asistencias.length > 1 ? { asistencias } : {})
     }
     estado.destino = destinoDesde(p.referencia)
     estado.conductor = p.conductor_otro
       ? { modo: 'otro', usuario: null, nombre: p.conductor_nombre || '', documento: '' }
       : { modo: 'ad', usuario: p.conductor_usuario || null, nombre: p.conductor_nombre || '', documento: '' }
+    estado.adicionales = adicionalesDesde(p.conductores_adicionales, true)
   } else {
     if (p.empresa) estado.empresa = p.empresa
     estado.conductor = { modo: 'ad', usuario: null, nombre: p.conductor_nombre || '', documento: p.conductor_documento || '' }
+    estado.adicionales = adicionalesDesde(p.conductores_adicionales, false)
   }
 }
 
@@ -109,11 +116,15 @@ export function validarPaso(paso, estado, motivo) {
     case 'conductor': {
       const c = estado.conductor
       if (estado.tipo !== 'PROPIO') {
-        return vacio(estado.empresa) || vacio(c.nombre) || vacio(c.documento)
-          ? 'Escribe la empresa, el nombre y el documento del conductor' : null
+        if (vacio(estado.empresa) || vacio(c.nombre) || vacio(c.documento)) return 'Escribe la empresa, el nombre y el documento del conductor'
+        return errorAdicionales(estado.adicionales, { ...c, modo: 'proveedor' })
       }
-      if (c.modo === 'otro') return vacio(c.nombre) ? 'Escribe el nombre del conductor' : null
-      return c.usuario ? null : 'Elige el conductor'
+      if (c.modo === 'otro') {
+        if (vacio(c.nombre)) return 'Escribe el nombre del conductor'
+      } else if (!c.usuario) {
+        return 'Elige el conductor'
+      }
+      return errorAdicionales(estado.adicionales, c)
     }
     case 'motivo':
       if (!estado.motivoId) return 'Elige el motivo'
@@ -122,7 +133,7 @@ export function validarPaso(paso, estado, motivo) {
       if (motivo && motivo.tipo_referencia === 'TRASLADO') return validarTraslado(estado, motivo)
       if (!motivo || !motivo.referencia_obligatoria) return null
       const r = estado.referencia
-      if (motivo.tipo_referencia === 'ASISTENCIA') return r.asistenciaId ? null : 'Elige la asistencia'
+      if (motivo.tipo_referencia === 'ASISTENCIA') return asistenciasDe(r).length ? null : 'Elige la asistencia'
       if (motivo.tipo_referencia === 'EXEQUIA') return r.exequiaId ? null : 'Elige la exequia'
       if (motivo.tipo_referencia === 'TEXTO') return vacio(r.texto) ? 'Escribe la referencia' : null
       return null
@@ -157,8 +168,13 @@ export function construirCuerpo(estado, motivo, { forzar = false } = {}) {
     if (estado.guardarEnCatalogo && !(estado.sugerencia && estado.sugerencia.vehiculo_externo)) cuerpo.guardar_en_catalogo = true
   }
   if (tieneOpciones(motivo) && estado.opcion) cuerpo.opcion = estado.opcion
+  if (estado.adicionales.length) cuerpo.conductores_adicionales = adicionalesACuerpo(estado.adicionales)
   const r = estado.referencia
-  if (motivo && motivo.tipo_referencia === 'ASISTENCIA' && r.asistenciaId) cuerpo.asistencia_id = r.asistenciaId
+  if (motivo && motivo.tipo_referencia === 'ASISTENCIA') {
+    const ids = asistenciasDe(r).map((a) => a.id)
+    if (ids.length > 1) cuerpo.asistencia_ids = ids
+    else if (ids.length === 1) cuerpo.asistencia_id = ids[0]
+  }
   if (motivo && motivo.tipo_referencia === 'EXEQUIA' && r.exequiaId) cuerpo.exequia_id = r.exequiaId
   if (motivo && motivo.tipo_referencia === 'TEXTO' && !vacio(r.texto)) cuerpo.referencia_texto = texto(r.texto)
   if (motivo && motivo.tipo_referencia === 'TRASLADO' && r.asistenciaId) {

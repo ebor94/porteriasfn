@@ -614,3 +614,47 @@ test('motivo con opciones: el guarda elige una y viaja con el registro', async (
   await avanzar(w)
   expect(porteria.post).toHaveBeenCalledWith('/eventos', expect.objectContaining({ motivo_id: 8, opcion: 'Cremación' }))
 })
+
+test('seres queridos: varias asistencias y un segundo conductor', async () => {
+  const SERES = { id: 2, codigo: 'SERES_QUERIDOS', nombre: 'Seres queridos', tipo_referencia: 'ASISTENCIA', referencia_obligatoria: true }
+  const base = porteria.get.getMockImplementation()
+  porteria.get.mockImplementation(async (url, cfg) => {
+    if (url === '/catalogos/motivos') return { data: [SERES] }
+    if (url === '/catalogos/conductores') return { data: [{ usuario: 'jperez', nombre: 'Juan Pérez' }, { usuario: 'lgomez', nombre: 'Luis Gómez' }] }
+    if (url === '/catalogos/asistencias') {
+      return { data: [{ id: 50, codigo: 'A-50', nombre_ser_querido: 'Ana' }, { id: 51, codigo: 'A-51', nombre_ser_querido: 'Luis' }] }
+    }
+    return base(url, cfg)
+  })
+  porteria.post.mockResolvedValueOnce({ data: { id: 5, sentido: 'SALIDA', placa: 'ABC123' } })
+  const { w } = await montar()
+  await consultar(w)
+  await avanzar(w)
+  await vi.advanceTimersByTimeAsync(300)
+  await flushPromises()
+  await w.findAll('[data-test=buscable-item]')[0].trigger('click')
+  await w.get('[data-test=registro-agregar-conductor]').trigger('click')
+  await avanzar(w)
+  expect(w.get('[data-test=registro-error]').text()).toBe('Elige el conductor adicional o quítalo')
+  await vi.advanceTimersByTimeAsync(300)
+  await flushPromises()
+  await w.get('[data-test=registro-adicional-0]').findAll('[data-test=buscable-item]')[1].trigger('click')
+  await avanzar(w)
+  await w.get('[data-test=registro-motivo-2]').trigger('click')
+  await avanzar(w)
+  await vi.advanceTimersByTimeAsync(300)
+  await flushPromises()
+  const items = () => w.get('[data-test=paso-referencia]').findAll('[data-test=buscable-item]')
+  await items()[0].trigger('click')
+  await items()[1].trigger('click')
+  expect(w.get('[data-test=registro-asistencias-elegidas]').text()).toContain('A-50 · Ana')
+  expect(w.get('[data-test=registro-asistencias-elegidas]').text()).toContain('A-51 · Luis')
+  await avanzar(w)
+  await avanzar(w)
+  expect(w.get('[data-test=paso-confirmar]').text()).toContain('Conductores: Juan Pérez, Luis Gómez')
+  await avanzar(w)
+  expect(porteria.post).toHaveBeenCalledWith('/eventos', expect.objectContaining({
+    motivo_id: 2, asistencia_ids: [50, 51],
+    conductores_adicionales: [{ conductor_usuario: 'lgomez', conductor_nombre: 'Luis Gómez', conductor_otro: false }]
+  }))
+})

@@ -8,6 +8,7 @@ import { useMotivosStore } from '@/stores/motivos'
 import { useCarga } from '@/composables/carga'
 import { fechaHora } from '@/utils/fechas'
 import { motivoLegible } from '@/utils/referencia'
+import { nombresConductores } from '@/utils/conductores'
 
 const auth = useAuthStore()
 const consulta = useConsultaStore()
@@ -111,7 +112,7 @@ function consultar() {
             <span v-if="e.anulado" class="rounded-lg bg-gray-200 px-2 py-1 text-sm" data-test="consulta-anulado">Anulado</span>
             <span v-else-if="e.inconsistente" class="rounded-lg bg-amber-100 text-amber-900 px-2 py-1 text-sm" data-test="consulta-inconsistente">Inconsistente</span>
           </span>
-          <span class="block text-gray-700">{{ auth.nombreSede(e.sede_id) }} · {{ motivoLegible(e) }} · {{ e.conductor_nombre }}</span>
+          <span class="block text-gray-700">{{ auth.nombreSede(e.sede_id) }} · {{ motivoLegible(e) }} · {{ nombresConductores(e) }}</span>
         </button>
       </li>
     </ul>

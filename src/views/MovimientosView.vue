@@ -8,6 +8,7 @@ import { useAuthStore } from '@/stores/auth'
 import { horaCorta } from '@/utils/fechas'
 import { puedeEditar } from '@/utils/permisos'
 import { referenciaLegible, motivoLegible } from '@/utils/referencia'
+import { nombresConductores } from '@/utils/conductores'
 
 const eventos = useEventosStore()
 const auth = useAuthStore()
@@ -93,7 +94,7 @@ async function aceptar(valor) {
           <span v-if="e.anulado" class="rounded-lg bg-gray-200 px-2 py-1 text-sm" data-test="movimiento-anulado">Anulado</span>
           <span v-else-if="e.inconsistente" class="rounded-lg bg-amber-100 text-amber-900 px-2 py-1 text-sm" data-test="movimiento-inconsistente">Inconsistente</span>
         </div>
-        <p class="text-gray-700">{{ motivoLegible(e) }} · {{ e.conductor_nombre }}<template v-if="e.kilometraje !== null && e.kilometraje !== undefined"> · {{ e.kilometraje }} km</template></p>
+        <p class="text-gray-700">{{ motivoLegible(e) }} · {{ nombresConductores(e) }}<template v-if="e.kilometraje !== null && e.kilometraje !== undefined"> · {{ e.kilometraje }} km</template></p>
         <p v-if="referenciaLegible(e)" class="text-gray-700 break-words" data-test="movimiento-referencia"><span class="font-semibold">Referencia:</span> {{ referenciaLegible(e) }}</p>
         <p v-if="e.observaciones" class="text-gray-700 whitespace-pre-line break-words" data-test="movimiento-observaciones"><span class="font-semibold">Observaciones:</span> {{ e.observaciones }}</p>
         <p v-if="e.anulado && e.anulado_motivo" class="text-gray-700 break-words" data-test="movimiento-anulado-motivo"><span class="font-semibold">Motivo de la anulación:</span> {{ e.anulado_motivo }}</p>
