@@ -26,3 +26,10 @@ export function fechaHora(valor) {
   const f = new Date(valor)
   return `${hoyLocal(f)} ${horaCorta(f)}`
 }
+
+/** 'AAAA-MM-DD' → 'DD/MM/AAAA', como texto: un Date de un día sin hora puede caer en el día anterior. */
+export function fechaCorta(valor) {
+  if (!valor) return ''
+  const [a, m, d] = String(valor).split('-')
+  return `${d}/${m}/${a}`
+}

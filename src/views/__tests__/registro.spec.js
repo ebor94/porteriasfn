@@ -658,3 +658,32 @@ test('seres queridos: varias asistencias y un segundo conductor', async () => {
     conductores_adicionales: [{ conductor_usuario: 'lgomez', conductor_nombre: 'Luis Gómez', conductor_otro: false }]
   }))
 })
+
+test('un propio inactivo en H360 muestra el motivo y la fecha, y deja registrar la salida', async () => {
+  const inactivo = { ...SUGERENCIA, vehiculo: { id: 9, placa: 'ABC123', activo: false, inactivo_motivo: 'Desinfección vencida', inactivo_desde: '2026-11-28' } }
+  porteria.get.mockImplementation(async (url) => {
+    if (url.startsWith('/estado/placa/')) return { data: inactivo }
+    if (url === '/catalogos/conductores') return { data: [{ usuario: 'jperez', nombre: 'Juan Pérez' }] }
+    if (url === '/catalogos/motivos') return { data: MOTIVOS }
+    return { data: [] }
+  })
+  porteria.post.mockResolvedValueOnce({ data: { id: 1, sentido: 'SALIDA', placa: 'ABC123' } })
+  const { w } = await montar()
+  await w.get('[data-test=registro-placa]').setValue('abc123')
+  await w.get('[data-test=registro-consultar]').trigger('click')
+  await flushPromises()
+  const aviso = w.get('[data-test=registro-inactivo]')
+  expect(aviso.text()).toBe('Inactivo en H360: Desinfección vencida (desde 28/11/2026)')
+  expect(aviso.attributes('role')).toBe('status')
+  await llenarHastaConfirmar(w)
+  await avanzar(w)
+  expect(porteria.post).toHaveBeenCalledWith('/eventos', expect.objectContaining({ sentido: 'SALIDA', placa: 'ABC123' }))
+})
+
+test('un propio activo no muestra el aviso de inactivo', async () => {
+  const { w } = await montar()
+  await w.get('[data-test=registro-placa]').setValue('abc123')
+  await w.get('[data-test=registro-consultar]').trigger('click')
+  await flushPromises()
+  expect(w.find('[data-test=registro-inactivo]').exists()).toBe(false)
+})

@@ -16,6 +16,7 @@ import { esNavegacionDeHistorial } from '@/utils/rutas'
 import { estadoInicial, aplicarSugerencia, elegirMotivo, pasosPara, validarPaso, construirCuerpo, detalleInconsistencia, etiquetaDestino, tieneOpciones } from '@/registro/modelo'
 import { motivoLegible, alternarAsistencia, asistenciasDe } from '@/utils/referencia'
 import { conductorVacio, MAX_ADICIONALES } from '@/utils/conductores'
+import { fechaCorta } from '@/utils/fechas'
 
 const route = useRoute()
 const router = useRouter()
@@ -274,6 +275,11 @@ const etiquetaExequia = (x) => `${x.es_de_la_placa ? '★ ' : ''}${x.tipo || 'Ex
         <div v-if="estado.sugerencia" class="tarjeta space-y-2">
           <p class="text-xl font-bold">{{ estado.sugerencia.placa }}</p>
           <p v-if="estado.sugerencia.vehiculo">Vehículo de la empresa · {{ estado.sugerencia.vehiculo.marca }} {{ estado.sugerencia.vehiculo.modelo }}</p>
+          <!-- Solo informa: un propio inactivo en H360 (p. ej. desinfección vencida) se registra igual. -->
+          <p
+            v-if="estado.sugerencia.vehiculo && estado.sugerencia.vehiculo.activo === false"
+            class="rounded-xl bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 font-semibold" role="status" data-test="registro-inactivo"
+          >Inactivo en H360: {{ estado.sugerencia.vehiculo.inactivo_motivo || 'sin motivo registrado' }}{{ estado.sugerencia.vehiculo.inactivo_desde ? ` (desde ${fechaCorta(estado.sugerencia.vehiculo.inactivo_desde)})` : '' }}</p>
           <p v-else-if="estado.sugerencia.vehiculo_externo">Proveedor · {{ estado.sugerencia.vehiculo_externo.empresa }}</p>
           <p v-else>Placa nueva</p>
           <p v-if="estado.sugerencia.estado" class="text-gray-700">

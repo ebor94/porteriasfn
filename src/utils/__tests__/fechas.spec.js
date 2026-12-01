@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest'
-import { hoyLocal, horaCorta, haceCuanto, fechaHora } from '@/utils/fechas'
+import { fechaCorta, hoyLocal, horaCorta, haceCuanto, fechaHora } from '@/utils/fechas'
 
 test('hoyLocal usa la fecha del dispositivo', () => {
   expect(hoyLocal(new Date(2026, 9, 5, 23, 59))).toBe('2026-10-05')
@@ -27,4 +27,9 @@ test('haceCuanto sin valor', () => {
 test('fechaHora en hora local', () => {
   expect(fechaHora(new Date(2026, 9, 5, 7, 4))).toBe('2026-10-05 07:04')
   expect(fechaHora(null)).toBe('')
+})
+
+test('fechaCorta pasa AAAA-MM-DD a DD/MM/AAAA sin pasar por Date (no cambia de día por zona)', () => {
+  expect(fechaCorta('2026-11-28')).toBe('28/11/2026')
+  expect(fechaCorta(null)).toBe('')
 })
