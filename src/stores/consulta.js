@@ -78,12 +78,20 @@ export const useConsultaStore = defineStore('consulta', {
     async corregir(id, cambios) {
       const { data } = await porteria.patch(`/eventos/${id}`, cambios)
       this.reemplazar(data)
+      await this.refrescarGrupo(data)
       return data
     },
-    async anular(id, motivo) {
-      const { data } = await porteria.post(`/eventos/${id}/anular`, { motivo })
+    // En un registro con varios Seres Queridos, todoElGrupo anula todas sus filas.
+    async anular(id, motivo, { todoElGrupo = false } = {}) {
+      const { data } = await porteria.post(`/eventos/${id}/anular`, { motivo, ...(todoElGrupo ? { todo_el_grupo: true } : {}) })
       this.reemplazar(data)
+      await this.refrescarGrupo(data)
       return data
+    },
+    // Corregir o anular una fila de un grupo cambia también las otras: se recargan las que están en la lista.
+    async refrescarGrupo(evento) {
+      const otras = (evento.grupo || []).filter((g) => g.id !== evento.id && this.items.some((e) => e.id === g.id))
+      await Promise.all(otras.map((g) => this.recargar(g.id).catch(() => {})))
     },
     async recargar(id) {
       const { data } = await porteria.get(`/eventos/${id}`)

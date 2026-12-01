@@ -248,3 +248,53 @@ test('varias asistencias y conductores: los muestra y agrega un conductor', asyn
   }))
   expect(porteria.patch.mock.calls[0][1]).not.toHaveProperty('asistencia_ids')
 })
+
+test('varios Seres Queridos en el vehículo: muestra con quién llegó, el motivo no cambia, se elige uno solo y se puede anular todo', async () => {
+  const ASIST = { id: 1, nombre: 'Seres queridos', tipo_referencia: 'ASISTENCIA', referencia_obligatoria: true }
+  porteria.get.mockImplementation(async (url) => {
+    if (url === '/catalogos/motivos') return { data: [ASIST, ...MOTIVOS] }
+    if (url === '/catalogos/asistencias') return { data: [{ id: 53, codigo: 'A-53', nombre_ser_querido: 'Rosa' }] }
+    return { data: [] }
+  })
+  const e = evento({
+    grupo_id: 10, motivo_id: 1, motivo: { id: 1, nombre: 'Seres queridos' }, asistencia_id: 50,
+    referencia: { tipo: 'ASISTENCIA', codigo: 'A-50', nombre_ser_querido: 'Ana' },
+    grupo: [
+      { id: 10, asistencia_id: 50, codigo: 'A-50', nombre_ser_querido: 'Ana', anulado: false },
+      { id: 11, asistencia_id: 51, codigo: 'A-51', nombre_ser_querido: 'Luis', anulado: false },
+      { id: 12, asistencia_id: 52, codigo: 'A-52', nombre_ser_querido: 'Marta', anulado: true }
+    ]
+  })
+  porteria.patch.mockResolvedValue({ data: e })
+  const w = montar(e)
+  await flushPromises()
+  expect(w.get('[data-test=detalle-grupo]').text()).toBe('A-51 · Luis')
+  await w.get('[data-test=detalle-corregir]').trigger('click')
+  await flushPromises()
+  expect(w.get('[data-test=correccion-motivo]').attributes('disabled')).toBeDefined()
+  await w.get('[data-test=buscable-texto]').setValue('A-5')
+  await w.get('[data-test=buscable-texto]').trigger('input')
+  await vi.advanceTimersByTimeAsync(400)
+  await flushPromises()
+  await w.get('[data-test=buscable-item]').trigger('click')
+  expect(w.get('[data-test=correccion-asistencias]').text()).toContain('A-53 · Rosa')
+  expect(w.get('[data-test=correccion-asistencias]').text()).not.toContain('A-50')
+  await w.get('[data-test=correccion-guardar]').trigger('click')
+  await flushPromises()
+  expect(porteria.patch).toHaveBeenCalledWith('/eventos/10', expect.objectContaining({ motivo_id: 1, asistencia_id: 53 }))
+  expect(porteria.patch.mock.calls[0][1]).not.toHaveProperty('asistencia_ids')
+
+  porteria.post.mockResolvedValue({ data: { ...e, anulado: true, anulado_motivo: 'Mal registrado' } })
+  await w.get('[data-test=detalle-anular-grupo]').trigger('click')
+  await w.get('[data-test=dialogo-texto]').setValue('Mal registrado')
+  await w.get('[data-test=dialogo-aceptar]').trigger('click')
+  await flushPromises()
+  expect(porteria.post).toHaveBeenCalledWith('/eventos/10/anular', { motivo: 'Mal registrado', todo_el_grupo: true })
+})
+
+test('un evento suelto no ofrece anular todo el movimiento', async () => {
+  const w = montar()
+  await flushPromises()
+  expect(w.find('[data-test=detalle-anular-grupo]').exists()).toBe(false)
+  expect(w.find('[data-test=detalle-grupo]').exists()).toBe(false)
+})

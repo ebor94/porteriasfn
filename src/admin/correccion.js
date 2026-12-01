@@ -68,7 +68,7 @@ function referenciaACambiar(f, e, motivo) {
   const r = f.referencia
   const tipoRef = motivo ? motivo.tipo_referencia : 'NINGUNA'
   const conAsistencia = tipoRef === 'ASISTENCIA' || tipoRef === 'TRASLADO'
-  // Seres queridos: varias asistencias viajan en asistencia_ids (la primera también en asistencia_id).
+  // Seres queridos: el detalle elige una sola; asistencia_ids queda para un evento antiguo con la lista guardada.
   const idsNuevos = tipoRef === 'ASISTENCIA' ? asistenciasDe(r).map((a) => a.id) : []
   const idsActuales = tipoRef === 'ASISTENCIA' ? asistenciasDeEvento(e).map((a) => a.id) : []
   const referencia = {

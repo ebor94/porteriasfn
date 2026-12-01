@@ -156,3 +156,20 @@ test('el Excel usa los filtros de la búsqueda aplicada aunque los visibles haya
   })
   expect(guardarArchivo).toHaveBeenCalledWith(blob, 'movimientos_2026-10-01_2026-10-31.xlsx')
 })
+
+test('en un grupo, anular todo envía todo_el_grupo y corregir o anular refresca las otras filas del grupo en la lista', async () => {
+  const c = useConsultaStore()
+  const grupo = [{ id: 1, anulado: false }, { id: 2, anulado: false }, { id: 3, anulado: false }]
+  c.items = [{ id: 1, grupo_id: 1 }, { id: 2, grupo_id: 1 }, { id: 9 }]
+  porteria.post.mockResolvedValue({ data: { id: 1, grupo_id: 1, anulado: true, grupo } })
+  porteria.get.mockImplementation(async (url) => ({ data: { id: Number(url.split('/').pop()), grupo_id: 1, anulado: true } }))
+  await c.anular(1, 'Mal registrado', { todoElGrupo: true })
+  expect(porteria.post).toHaveBeenCalledWith('/eventos/1/anular', { motivo: 'Mal registrado', todo_el_grupo: true })
+  // Solo se recargan las filas del grupo que están en la lista (la 3 no está).
+  expect(porteria.get.mock.calls.map((l) => l[0])).toEqual(['/eventos/2'])
+  expect(c.items.map((e) => e.anulado)).toEqual([true, true, undefined])
+  porteria.get.mockClear()
+  porteria.patch.mockResolvedValue({ data: { id: 2, grupo_id: 1, kilometraje: 8, grupo } })
+  await c.corregir(2, { kilometraje: 8 })
+  expect(porteria.get.mock.calls.map((l) => l[0])).toEqual(['/eventos/1'])
+})

@@ -108,13 +108,17 @@ async function guardar() {
   }
 }
 
+// Las otras filas vigentes del mismo vehículo (varios Seres Queridos registrados juntos).
+const acompanantes = computed(() => (props.evento.grupo || []).filter((g) => g.id !== props.evento.id && !g.anulado))
+
 async function anular(motivoAnulacion) {
+  const todoElGrupo = anulando.value === 'grupo'
   anulando.value = false
   error.value = ''
   guardando.value = true
   try {
-    await consulta.anular(props.evento.id, motivoAnulacion)
-    toast.success(`Registro de ${props.evento.placa} anulado`)
+    await consulta.anular(props.evento.id, motivoAnulacion, { todoElGrupo })
+    toast.success(todoElGrupo ? `Movimiento de ${props.evento.placa} anulado` : `Registro de ${props.evento.placa} anulado`)
   } catch (e) {
     error.value = e.message
     if (e.status === 409 || e.motivo === 'SIN_CONEXION') await consulta.recargar(props.evento.id).catch(() => {})
@@ -142,6 +146,12 @@ async function anular(motivoAnulacion) {
           <dt class="font-semibold">Referencia</dt>
           <dd data-test="detalle-referencia">{{ referenciaLegible(evento) }}</dd>
         </template>
+        <template v-if="acompanantes.length">
+          <dt class="font-semibold">Registrado junto con</dt>
+          <dd data-test="detalle-grupo">
+            <span v-for="g in acompanantes" :key="g.id" class="block">{{ g.codigo }} · {{ g.nombre_ser_querido }}</span>
+          </dd>
+        </template>
         <template v-if="evento.referencia && evento.referencia.tipo === 'TRASLADO' && evento.referencia.destino">
           <dt class="font-semibold">Destino</dt><dd data-test="detalle-destino">{{ evento.referencia.destino }}</dd>
         </template>
@@ -163,15 +173,25 @@ async function anular(motivoAnulacion) {
 
       <div v-if="!evento.anulado && !editando" class="grid grid-cols-2 gap-3">
         <button type="button" class="btn-secundario" :disabled="guardando" data-test="detalle-corregir" @click="abrirCorreccion">Corregir</button>
-        <button type="button" class="btn-peligro" :disabled="guardando" data-test="detalle-anular" @click="anulando = true">Anular</button>
+        <button type="button" class="btn-peligro" :disabled="guardando" data-test="detalle-anular" @click="anulando = true">
+          {{ acompanantes.length ? 'Anular este Ser Querido' : 'Anular' }}
+        </button>
+        <button
+          v-if="acompanantes.length" type="button" class="btn-peligro col-span-2" :disabled="guardando"
+          data-test="detalle-anular-grupo" @click="anulando = 'grupo'"
+        >Anular todo el movimiento</button>
       </div>
 
       <section v-if="editando && !evento.anulado" class="space-y-3 border-t pt-3" data-test="detalle-correccion">
         <div>
           <label class="etiqueta" for="c-motivo">Motivo</label>
-          <select id="c-motivo" :value="String(f.motivoId)" class="campo" data-test="correccion-motivo" @change="elegirMotivo($event.target.value)">
+          <select
+            id="c-motivo" :value="String(f.motivoId)" class="campo" data-test="correccion-motivo" :disabled="Boolean(evento.grupo_id)"
+            @change="elegirMotivo($event.target.value)"
+          >
             <option v-for="m in motivos" :key="m.id" :value="String(m.id)">{{ m.nombre }}</option>
           </select>
+          <p v-if="evento.grupo_id" class="text-sm text-gray-600">En un registro con varios Seres Queridos el motivo no se cambia.</p>
         </div>
         <div v-if="tieneOpciones(motivo)">
           <label class="etiqueta" for="c-opcion">Opción</label>
@@ -188,10 +208,11 @@ async function anular(motivoAnulacion) {
             </li>
           </ul>
           <ListaBuscable
-            :buscar="buscarAsistencia" :etiqueta="(a) => `${asistenciasDe(f.referencia).some((x) => x.id === a.id) ? '✓ ' : ''}${a.codigo} · ${a.nombre_ser_querido}`" :clave="(a) => a.id"
-            placeholder="Agregar o quitar asistencias"
-            @elegir="(a) => (f.referencia = alternarAsistencia(f.referencia, a))"
+            :buscar="buscarAsistencia" :etiqueta="(a) => `${a.codigo} · ${a.nombre_ser_querido}`" :clave="(a) => a.id"
+            placeholder="Cambiar la asistencia"
+            @elegir="(a) => (f.referencia = alternarAsistencia({}, a))"
           />
+          <p class="text-sm text-gray-600">Al corregir se elige un solo Ser Querido. Para agregar otro, regístralo de nuevo.</p>
         </template>
         <template v-else-if="motivo && motivo.tipo_referencia === 'EXEQUIA'">
           <p v-if="f.referencia.etiqueta" class="text-gray-700">Elegida: {{ f.referencia.etiqueta }}</p>
@@ -281,7 +302,7 @@ async function anular(motivoAnulacion) {
       </section>
     </div>
     <DialogoTexto
-      v-if="anulando" :titulo="`Anular registro de ${evento.placa}`" etiqueta="Motivo de la anulación"
+      v-if="anulando" :titulo="anulando === 'grupo' ? `Anular todo el movimiento de ${evento.placa}` : `Anular registro de ${evento.placa}`" etiqueta="Motivo de la anulación"
       @aceptar="anular" @cancelar="anulando = false"
     />
   </div>
