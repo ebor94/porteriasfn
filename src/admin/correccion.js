@@ -14,6 +14,7 @@ export function formularioCorreccion(e) {
     motivoId: e.motivo_id,
     referencia: { asistenciaId: e.asistencia_id ?? null, exequiaId: e.exequia_id ?? null, texto: e.referencia_texto || '', etiqueta: etiquetaReferencia(e.referencia) },
     destino: destinoDesde(e.referencia),
+    opcion: e.opcion ?? null,
     conductor: {
       modo: propio ? (e.conductor_otro ? 'otro' : 'ad') : 'proveedor',
       usuario: propio && !e.conductor_otro ? e.conductor_usuario : null,
@@ -45,6 +46,8 @@ const conductorActual = (e) => ({
   empresa: e.empresa ?? null
 })
 
+const conOpciones = (m) => Boolean(m && Array.isArray(m.opciones) && m.opciones.length)
+
 const destinoACuerpo = (d) => ({
   destino_sede_id: d.sedeId || null,
   destino_texto: !d.sedeId && d.otro ? texto(d.texto) : null
@@ -61,14 +64,16 @@ function referenciaACambiar(f, e, motivo) {
     asistencia_id: conAsistencia ? r.asistenciaId : null,
     exequia_id: tipoRef === 'EXEQUIA' ? r.exequiaId : null,
     referencia_texto: tipoRef === 'TEXTO' ? texto(r.texto) : null,
-    ...(tipoRef === 'TRASLADO' ? destinoACuerpo(f.destino) : {})
+    ...(tipoRef === 'TRASLADO' ? destinoACuerpo(f.destino) : {}),
+    ...(conOpciones(motivo) ? { opcion: f.opcion ?? null } : {})
   }
   const refActual = {
     motivo_id: e.motivo_id,
     asistencia_id: conAsistencia ? e.asistencia_id ?? null : null,
     exequia_id: tipoRef === 'EXEQUIA' ? e.exequia_id ?? null : null,
     referencia_texto: tipoRef === 'TEXTO' ? e.referencia_texto ?? null : null,
-    ...(tipoRef === 'TRASLADO' ? destinoACuerpo(destinoDesde(e.referencia)) : {})
+    ...(tipoRef === 'TRASLADO' ? destinoACuerpo(destinoDesde(e.referencia)) : {}),
+    ...(conOpciones(motivo) ? { opcion: e.opcion ?? null } : {})
   }
   return JSON.stringify(referencia) !== JSON.stringify(refActual) ? referencia : null
 }
@@ -85,6 +90,7 @@ export function validarCorreccion(f, e, motivo) {
     const errorDeDestino = errorDestino(f.destino)
     if (errorDeDestino) return errorDeDestino
   }
+  if (conOpciones(motivo) && referenciaACambiar(f, e, motivo) && !motivo.opciones.includes(f.opcion)) return 'Elige una opción'
   const c = f.conductor
   if (e.tipo_vehiculo !== 'PROPIO') {
     if (!texto(f.empresa) || !texto(c.nombre) || !texto(c.documento)) return 'Escribe la empresa, el nombre y el documento del conductor'

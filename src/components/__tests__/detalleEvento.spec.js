@@ -201,3 +201,23 @@ test('traslado: muestra el destino y lo corrige a una sede', async () => {
     motivo_id: 8, asistencia_id: 30, exequia_id: null, referencia_texto: null, destino_sede_id: 2, destino_texto: null
   })
 })
+
+test('motivo con opciones: muestra la opción y la corrige', async () => {
+  const MASCOTAS = { id: 9, nombre: 'Mascotas', tipo_referencia: 'NINGUNA', referencia_obligatoria: false, opciones: ['Incineración colectiva', 'Cremación'] }
+  const base = porteria.get.getMockImplementation()
+  porteria.get.mockImplementation(async (url, cfg) => (url === '/catalogos/motivos' ? { data: [...MOTIVOS, MASCOTAS] } : base(url, cfg)))
+  const e = evento({ motivo_id: 9, motivo: { id: 9, nombre: 'Mascotas' }, opcion: 'Cremación' })
+  porteria.patch.mockResolvedValue({ data: e })
+  const w = montar(e)
+  await flushPromises()
+  expect(w.text()).toContain('Mascotas (Cremación)')
+  await w.get('[data-test=detalle-corregir]').trigger('click')
+  await flushPromises()
+  expect(w.get('[data-test=correccion-opcion]').element.value).toBe('Cremación')
+  await w.get('[data-test=correccion-opcion]').setValue('Incineración colectiva')
+  await w.get('[data-test=correccion-guardar]').trigger('click')
+  await flushPromises()
+  expect(porteria.patch).toHaveBeenCalledWith('/eventos/10', {
+    motivo_id: 9, asistencia_id: null, exequia_id: null, referencia_texto: null, opcion: 'Incineración colectiva'
+  })
+})

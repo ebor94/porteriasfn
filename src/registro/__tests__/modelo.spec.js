@@ -273,3 +273,29 @@ describe('traslado de seres queridos', () => {
     expect(etiquetaDestino({ sedeId: null, otro: false, texto: '' }, nombreSede)).toBe('')
   })
 })
+
+describe('motivo con opciones', () => {
+  const MASCOTAS = { id: 7, tipo_referencia: 'TEXTO', referencia_obligatoria: false, opciones: ['Incineración colectiva', 'Cremación'] }
+  const base = () => ({ ...estadoInicial('INGRESO'), placa: 'ABC123', sugerencia: { placa: 'ABC123', vehiculo: { id: 9 } }, tipo: 'PROPIO', tipoConocido: true,
+    motivoId: 7, conductor: { modo: 'ad', usuario: 'jperez', nombre: 'Juan', documento: '' } })
+
+  test('la opción empieza vacía y cambiar de motivo la limpia', () => {
+    expect(estadoInicial().opcion).toBeNull()
+    const e = { ...base(), opcion: 'Cremación' }
+    elegirMotivo(e, 7)
+    expect(e.opcion).toBe('Cremación')
+    elegirMotivo(e, 1)
+    expect(e.opcion).toBeNull()
+  })
+
+  test('el paso del motivo exige una opción si el motivo las tiene', () => {
+    expect(validarPaso('motivo', base(), MASCOTAS)).toBe('Elige una opción')
+    expect(validarPaso('motivo', { ...base(), opcion: 'Cremación' }, MASCOTAS)).toBeNull()
+    expect(validarPaso('motivo', { ...base(), motivoId: 1 }, NINGUNA)).toBeNull()
+  })
+
+  test('la opción viaja solo si el motivo tiene opciones', () => {
+    expect(construirCuerpo({ ...base(), opcion: 'Cremación' }, MASCOTAS)).toMatchObject({ motivo_id: 7, opcion: 'Cremación' })
+    expect(construirCuerpo({ ...base(), motivoId: 1, opcion: 'Cremación' }, NINGUNA)).not.toHaveProperty('opcion')
+  })
+})

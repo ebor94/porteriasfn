@@ -30,3 +30,9 @@ export function errorDestino(d) {
   if (!d.otro) return 'Elige el destino'
   return String(d.texto ?? '').trim() ? null : 'Escribe el destino'
 }
+
+/** Nombre del motivo de un movimiento con la opción elegida, si la tiene: "Mascotas (Cremación)". */
+export function motivoLegible(e) {
+  const nombre = e.motivo ? e.motivo.nombre : ''
+  return nombre && e.opcion ? `${nombre} (${e.opcion})` : nombre
+}

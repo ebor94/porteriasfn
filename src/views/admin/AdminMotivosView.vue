@@ -91,6 +91,7 @@ async function borrar(m) {
           <span class="rounded-lg px-2 py-1 text-sm" :class="m.activo ? 'bg-green-100 text-green-900' : 'bg-gray-200'" data-test="motivo-estado">{{ m.activo ? 'Activo' : 'Inactivo' }}</span>
         </div>
         <p class="text-gray-700">{{ tiposDe(m) }} · {{ sentidosDe(m) }} · {{ referenciaDe(m) }}</p>
+        <p v-if="m.opciones && m.opciones.length" class="text-gray-700" data-test="motivo-opciones-lista">Opciones: {{ m.opciones.join(' · ') }}</p>
         <div class="flex flex-wrap gap-2">
           <button type="button" class="btn-secundario" data-test="motivo-editar" :disabled="ocupado.has(m.id)" @click="abrir(m)">Editar</button>
           <button type="button" class="btn-secundario" data-test="motivo-activo" :disabled="ocupado.has(m.id)" @click="alternarActivo(m)">{{ m.activo ? 'Inactivar' : 'Activar' }}</button>

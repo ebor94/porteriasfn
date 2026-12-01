@@ -8,6 +8,8 @@ import { useCatalogosStore } from '@/stores/catalogos'
 import { useConsultaStore } from '@/stores/consulta'
 import { fechaHora } from '@/utils/fechas'
 import { formularioCorreccion, validarCorreccion, cambiosCorreccion } from '@/admin/correccion'
+import { motivoLegible } from '@/utils/referencia'
+import { tieneOpciones } from '@/registro/modelo'
 
 const props = defineProps({ evento: { type: Object, required: true } })
 const emit = defineEmits(['cerrar'])
@@ -56,6 +58,7 @@ function elegirMotivo(id) {
     ? formularioCorreccion(props.evento).referencia
     : { asistenciaId: null, exequiaId: null, texto: '', etiqueta: '' }
   f.destino = f.motivoId === props.evento.motivo_id ? formularioCorreccion(props.evento).destino : { sedeId: null, otro: false, texto: '' }
+  f.opcion = f.motivoId === props.evento.motivo_id ? formularioCorreccion(props.evento).opcion : null
 }
 
 const buscarConductor = async (q) => {
@@ -132,7 +135,7 @@ async function anular(motivoAnulacion) {
         <dt class="font-semibold">Fecha</dt><dd>{{ fechaHora(evento.registrado_at) }}</dd>
         <dt class="font-semibold">Sede</dt><dd>{{ auth.nombreSede(evento.sede_id) }}</dd>
         <dt class="font-semibold">Tipo</dt><dd>{{ TIPO[evento.tipo_vehiculo] || evento.tipo_vehiculo }}</dd>
-        <dt class="font-semibold">Motivo</dt><dd>{{ evento.motivo ? evento.motivo.nombre : '' }}</dd>
+        <dt class="font-semibold">Motivo</dt><dd>{{ motivoLegible(evento) }}</dd>
         <template v-if="evento.referencia || evento.referencia_texto">
           <dt class="font-semibold">Referencia</dt>
           <dd>{{ evento.referencia ? [evento.referencia.codigo, evento.referencia.nombre_ser_querido].filter(Boolean).join(' · ') : evento.referencia_texto }}</dd>
@@ -162,6 +165,13 @@ async function anular(motivoAnulacion) {
           <label class="etiqueta" for="c-motivo">Motivo</label>
           <select id="c-motivo" :value="String(f.motivoId)" class="campo" data-test="correccion-motivo" @change="elegirMotivo($event.target.value)">
             <option v-for="m in motivos" :key="m.id" :value="String(m.id)">{{ m.nombre }}</option>
+          </select>
+        </div>
+        <div v-if="tieneOpciones(motivo)">
+          <label class="etiqueta" for="c-opcion">Opción</label>
+          <select id="c-opcion" v-model="f.opcion" class="campo" data-test="correccion-opcion">
+            <option :value="null" disabled>Elige una opción</option>
+            <option v-for="o in motivo.opciones" :key="o" :value="o">{{ o }}</option>
           </select>
         </div>
         <template v-if="motivo && motivo.tipo_referencia === 'ASISTENCIA'">

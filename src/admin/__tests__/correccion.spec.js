@@ -19,6 +19,7 @@ const proveedor = {
 test('el formulario parte del evento', () => {
   expect(formularioCorreccion(propio)).toEqual({
     motivoId: 6, referencia: { asistenciaId: null, exequiaId: null, texto: '', etiqueta: '' }, destino: { sedeId: null, otro: false, texto: '' },
+    opcion: null,
     conductor: { modo: 'ad', usuario: 'jperez', nombre: 'Juan Pérez', documento: '' }, empresa: '', kilometraje: '1200', observaciones: ''
   })
   expect(formularioCorreccion(proveedor).conductor).toEqual({ modo: 'proveedor', usuario: null, nombre: 'Luis', documento: '1090' })
@@ -103,5 +104,28 @@ describe('traslado', () => {
     expect(cambiosCorreccion({ ...conAsistencia, destino: { sedeId: 2, otro: false, texto: '' } }, propio, TRASLADO)).toMatchObject({
       motivo_id: 7, asistencia_id: 30, destino_sede_id: 2, destino_texto: null
     })
+  })
+})
+
+describe('motivo con opciones', () => {
+  const MASCOTAS = { id: 8, tipo_referencia: 'NINGUNA', referencia_obligatoria: false, opciones: ['Incineración colectiva', 'Cremación'] }
+  const mascota = { ...propio, motivo_id: 8, opcion: 'Cremación' }
+
+  test('la opción parte del evento y sin cambios no viaja', () => {
+    expect(formularioCorreccion(mascota).opcion).toBe('Cremación')
+    expect(cambiosCorreccion(formularioCorreccion(mascota), mascota, MASCOTAS)).toBeNull()
+  })
+
+  test('cambiar la opción envía la referencia con la opción', () => {
+    const f = { ...formularioCorreccion(mascota), opcion: 'Incineración colectiva' }
+    expect(validarCorreccion(f, mascota, MASCOTAS)).toBeNull()
+    expect(cambiosCorreccion(f, mascota, MASCOTAS)).toEqual({
+      motivo_id: 8, asistencia_id: null, exequia_id: null, referencia_texto: null, opcion: 'Incineración colectiva'
+    })
+  })
+
+  test('pasar a un motivo con opciones exige elegir una', () => {
+    const f = { ...formularioCorreccion(propio), motivoId: 8, opcion: null }
+    expect(validarCorreccion(f, propio, MASCOTAS)).toBe('Elige una opción')
   })
 })

@@ -24,6 +24,8 @@ export function estadoInicial(sentido = null) {
     empresa: '',
     guardarEnCatalogo: false,
     motivoId: null,
+    // Una de las opciones del motivo, si el motivo tiene (p. ej. Mascotas: incineración colectiva o cremación).
+    opcion: null,
     referencia: { asistenciaId: null, exequiaId: null, texto: '', etiqueta: '' },
     // Solo para el motivo de traslado: una sede, u "otro" con el destino escrito.
     destino: destinoVacio(),
@@ -69,9 +71,12 @@ export function elegirMotivo(estado, id) {
   if (estado.motivoId !== id) {
     estado.referencia = { asistenciaId: null, exequiaId: null, texto: '', etiqueta: '' }
     estado.destino = destinoVacio()
+    estado.opcion = null
   }
   estado.motivoId = id
 }
+
+export const tieneOpciones = (motivo) => Boolean(motivo && Array.isArray(motivo.opciones) && motivo.opciones.length)
 
 const pideReferencia = (motivo) => Boolean(motivo && motivo.tipo_referencia && motivo.tipo_referencia !== 'NINGUNA')
 
@@ -111,7 +116,8 @@ export function validarPaso(paso, estado, motivo) {
       return c.usuario ? null : 'Elige el conductor'
     }
     case 'motivo':
-      return estado.motivoId ? null : 'Elige el motivo'
+      if (!estado.motivoId) return 'Elige el motivo'
+      return tieneOpciones(motivo) && !motivo.opciones.includes(estado.opcion) ? 'Elige una opción' : null
     case 'referencia': {
       if (motivo && motivo.tipo_referencia === 'TRASLADO') return validarTraslado(estado, motivo)
       if (!motivo || !motivo.referencia_obligatoria) return null
@@ -150,6 +156,7 @@ export function construirCuerpo(estado, motivo, { forzar = false } = {}) {
     cuerpo.conductor_documento = texto(c.documento)
     if (estado.guardarEnCatalogo && !(estado.sugerencia && estado.sugerencia.vehiculo_externo)) cuerpo.guardar_en_catalogo = true
   }
+  if (tieneOpciones(motivo) && estado.opcion) cuerpo.opcion = estado.opcion
   const r = estado.referencia
   if (motivo && motivo.tipo_referencia === 'ASISTENCIA' && r.asistenciaId) cuerpo.asistencia_id = r.asistenciaId
   if (motivo && motivo.tipo_referencia === 'EXEQUIA' && r.exequiaId) cuerpo.exequia_id = r.exequiaId

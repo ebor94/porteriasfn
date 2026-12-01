@@ -68,6 +68,11 @@ function guardar() {
         <input v-model="f.referencia_obligatoria" type="checkbox" class="w-6 h-6" :disabled="f.tipo_referencia === 'NINGUNA'" data-test="motivo-referencia_obligatoria" />
         La referencia es obligatoria
       </label>
+      <div>
+        <label class="etiqueta" for="m-opciones">Opciones para elegir (una por línea, opcional)</label>
+        <textarea id="m-opciones" v-model="f.opciones" class="campo" rows="3" placeholder="Incineración colectiva&#10;Cremación" data-test="motivo-opciones"></textarea>
+        <p class="text-sm text-gray-600">Si escribes 2 o más, el guarda debe elegir una al registrar.</p>
+      </div>
       <div class="grid grid-cols-2 gap-3">
         <div>
           <label class="etiqueta" for="m-orden">Orden</label>

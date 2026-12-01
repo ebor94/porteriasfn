@@ -13,7 +13,8 @@ import { useEventosStore } from '@/stores/eventos'
 import { normalizarPlaca } from '@/utils/placa'
 import { nuevaClave } from '@/utils/clave'
 import { esNavegacionDeHistorial } from '@/utils/rutas'
-import { estadoInicial, aplicarSugerencia, elegirMotivo, pasosPara, validarPaso, construirCuerpo, detalleInconsistencia, etiquetaDestino } from '@/registro/modelo'
+import { estadoInicial, aplicarSugerencia, elegirMotivo, pasosPara, validarPaso, construirCuerpo, detalleInconsistencia, etiquetaDestino, tieneOpciones } from '@/registro/modelo'
+import { motivoLegible } from '@/utils/referencia'
 
 const route = useRoute()
 const router = useRouter()
@@ -317,6 +318,16 @@ const etiquetaExequia = (x) => `${x.es_de_la_placa ? '★ ' : ''}${x.tipo || 'Ex
           :class="estado.motivoId === m.id ? 'bg-primary-700 text-white border-primary-700' : 'bg-white border-gray-300'"
           :aria-pressed="String(estado.motivoId === m.id)" :data-test="`registro-motivo-${m.id}`" @click="elegirMotivo(estado, m.id)"
         >{{ m.nombre }}</button>
+        <template v-if="tieneOpciones(motivo)">
+          <p class="etiqueta">{{ motivo.nombre }}: elige una opción</p>
+          <div class="grid grid-cols-2 gap-3">
+            <button
+              v-for="(o, i) in motivo.opciones" :key="o" type="button" class="btn border-2"
+              :class="estado.opcion === o ? 'bg-primary-700 text-white border-primary-700' : 'bg-white border-gray-300'"
+              :aria-pressed="String(estado.opcion === o)" :data-test="`registro-opcion-${i}`" @click="estado.opcion = o"
+            >{{ o }}</button>
+          </div>
+        </template>
         <p v-if="motivosListos && !motivos.length" class="tarjeta" data-test="registro-sin-motivos">No hay motivos para este vehículo y sentido. Avisa al administrador.</p>
         <button v-if="motivosError" type="button" class="btn-secundario w-full" data-test="registro-motivos-reintentar" @click="cargarMotivos">Reintentar</button>
       </section>
@@ -382,7 +393,7 @@ const etiquetaExequia = (x) => `${x.es_de_la_placa ? '★ ' : ''}${x.tipo || 'Ex
         <p class="text-xl font-bold">{{ estado.sentido === 'INGRESO' ? 'Ingreso' : 'Salida' }} · {{ estado.placa }}</p>
         <p>Conductor: {{ estado.conductor.nombre || estado.conductor.usuario }}</p>
         <p v-if="!esPropio">Empresa: {{ estado.empresa }}</p>
-        <p>Motivo: {{ motivo ? motivo.nombre : '' }}</p>
+        <p>Motivo: {{ motivo ? motivoLegible({ motivo, opcion: tieneOpciones(motivo) ? estado.opcion : null }) : '' }}</p>
         <p v-if="motivo && motivo.tipo_referencia !== 'NINGUNA' && (estado.referencia.etiqueta || estado.referencia.texto)">Referencia: {{ estado.referencia.etiqueta || estado.referencia.texto }}</p>
         <p v-if="motivo && motivo.tipo_referencia === 'TRASLADO' && destino">Destino: {{ destino }}</p>
         <p v-if="estado.kilometraje">Kilometraje: {{ estado.kilometraje }}</p>

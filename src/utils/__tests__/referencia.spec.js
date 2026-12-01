@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest'
-import { referenciaLegible, destinoDesde } from '@/utils/referencia'
+import { referenciaLegible, destinoDesde, motivoLegible } from '@/utils/referencia'
 
 test('asistencia: código y ser querido', () => {
   expect(referenciaLegible({ referencia: { tipo: 'ASISTENCIA', codigo: 'A-12', nombre_ser_querido: 'María Pérez', contrato: 'C9' } }))
@@ -36,4 +36,10 @@ test('destinoDesde: sede, texto u otra referencia', () => {
   expect(destinoDesde({ tipo: 'TRASLADO', destino_sede_id: null, destino: 'Ocaña' })).toEqual({ sedeId: null, otro: true, texto: 'Ocaña' })
   expect(destinoDesde({ tipo: 'ASISTENCIA' })).toEqual({ sedeId: null, otro: false, texto: '' })
   expect(destinoDesde(null)).toEqual({ sedeId: null, otro: false, texto: '' })
+})
+
+test('motivoLegible: nombre y, si hay, la opción elegida', () => {
+  expect(motivoLegible({ motivo: { nombre: 'Mascotas' }, opcion: 'Cremación' })).toBe('Mascotas (Cremación)')
+  expect(motivoLegible({ motivo: { nombre: 'Tanqueo' }, opcion: null })).toBe('Tanqueo')
+  expect(motivoLegible({ motivo: null })).toBe('')
 })
