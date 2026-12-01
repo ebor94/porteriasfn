@@ -280,7 +280,9 @@ const etiquetaExequia = (x) => `${x.es_de_la_placa ? '★ ' : ''}${x.tipo || 'Ex
             v-if="estado.sugerencia.vehiculo && estado.sugerencia.vehiculo.activo === false"
             class="rounded-xl bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 font-semibold" role="status" data-test="registro-inactivo"
           >Inactivo en H360: {{ estado.sugerencia.vehiculo.inactivo_motivo || 'sin motivo registrado' }}{{ estado.sugerencia.vehiculo.inactivo_desde ? ` (desde ${fechaCorta(estado.sugerencia.vehiculo.inactivo_desde)})` : '' }}</p>
-          <p v-else-if="estado.sugerencia.vehiculo_externo">Proveedor · {{ estado.sugerencia.vehiculo_externo.empresa }}</p>
+          <p v-else-if="estado.sugerencia.vehiculo_externo">
+            {{ estado.sugerencia.vehiculo_externo.origen === 'H360' ? 'Proveedor de asistencias' : 'Proveedor' }} · {{ estado.sugerencia.vehiculo_externo.empresa }}
+          </p>
           <p v-else>Placa nueva</p>
           <p v-if="estado.sugerencia.estado" class="text-gray-700">
             {{ estado.sugerencia.estado.dentro ? 'Figura dentro' : 'Figura fuera' }}{{ estado.sugerencia.estado.sede_id ? ` · ${auth.nombreSede(estado.sugerencia.estado.sede_id)}` : '' }}

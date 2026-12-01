@@ -687,3 +687,22 @@ test('un propio activo no muestra el aviso de inactivo', async () => {
   await flushPromises()
   expect(w.find('[data-test=registro-inactivo]').exists()).toBe(false)
 })
+
+test('un vehículo de proveedor de la flota de H360 se presenta como proveedor de asistencias, con su empresa y sin preguntar el tipo', async () => {
+  const deH360 = {
+    ...SUGERENCIA, placa: 'RKK688', tipo_vehiculo: 'PROVEEDOR_ASISTENCIA', vehiculo: null, sentido_sugerido: 'INGRESO',
+    vehiculo_externo: { id: null, placa: 'RKK688', tipo: 'PROVEEDOR_ASISTENCIA', empresa: 'Transportes XYZ', descripcion: 'Great Wall Haval', origen: 'H360' }
+  }
+  porteria.get.mockImplementation(async (url) => {
+    if (url.startsWith('/estado/placa/')) return { data: deH360 }
+    return { data: [] }
+  })
+  const { w } = await montar()
+  await w.get('[data-test=registro-placa]').setValue('rkk688')
+  await w.get('[data-test=registro-consultar]').trigger('click')
+  await flushPromises()
+  expect(w.text()).toContain('Proveedor de asistencias · Transportes XYZ')
+  expect(w.find('[data-test=registro-catalogo]').exists()).toBe(false)
+  await avanzar(w)
+  expect(w.find('[data-test=paso-tipo]').exists()).toBe(false)
+})
