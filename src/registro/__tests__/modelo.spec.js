@@ -253,6 +253,19 @@ describe('traslado de seres queridos', () => {
     expect(construirCuerpo(conAsistencia({ sedeId: 2, otro: false, texto: '' }), ASIST)).not.toHaveProperty('destino_sede_id')
   })
 
+  test('varios Seres Queridos con un mismo destino viajan en asistencia_ids', () => {
+    const e = {
+      ...base(), destino: { sedeId: 2, otro: false, texto: '' },
+      referencia: { asistenciaId: 30, exequiaId: null, texto: '', etiqueta: 'H360-30 · Luis; H360-31 · Rosa',
+        asistencias: [{ id: 30, etiqueta: 'H360-30 · Luis' }, { id: 31, etiqueta: 'H360-31 · Rosa' }] }
+    }
+    expect(validarPaso('referencia', e, TRASLADO)).toBeNull()
+    const cuerpo = construirCuerpo(e, TRASLADO)
+    expect(cuerpo).toMatchObject({ asistencia_ids: [30, 31], destino_sede_id: 2 })
+    expect(cuerpo).not.toHaveProperty('asistencia_id')
+    expect(validarPaso('referencia', { ...e, referencia: { asistenciaId: null, exequiaId: null, texto: '', etiqueta: '', asistencias: [] } }, TRASLADO)).toBe('Elige la asistencia')
+  })
+
   test('la propuesta de un traslado trae su destino', () => {
     const e = estadoInicial()
     aplicarSugerencia(e, propio({ propuesta: { ...propio().propuesta, motivo: { id: 6 }, asistencia_id: 30,

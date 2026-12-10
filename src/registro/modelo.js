@@ -100,7 +100,7 @@ const vacio = (v) => !texto(v)
 
 // Igual que el servidor: sin asistencia vale solo si el motivo no la exige; con asistencia, el destino es obligatorio.
 function validarTraslado(estado, motivo) {
-  if (!estado.referencia.asistenciaId) return motivo.referencia_obligatoria ? 'Elige la asistencia' : null
+  if (!asistenciasDe(estado.referencia).length) return motivo.referencia_obligatoria ? 'Elige la asistencia' : null
   return errorDestino(estado.destino)
 }
 
@@ -170,15 +170,15 @@ export function construirCuerpo(estado, motivo, { forzar = false } = {}) {
   if (tieneOpciones(motivo) && estado.opcion) cuerpo.opcion = estado.opcion
   if (estado.adicionales.length) cuerpo.conductores_adicionales = adicionalesACuerpo(estado.adicionales)
   const r = estado.referencia
-  if (motivo && motivo.tipo_referencia === 'ASISTENCIA') {
+  // Seres queridos (asistencia o traslado): uno va en asistencia_id; varios, en asistencia_ids.
+  if (motivo && (motivo.tipo_referencia === 'ASISTENCIA' || motivo.tipo_referencia === 'TRASLADO')) {
     const ids = asistenciasDe(r).map((a) => a.id)
     if (ids.length > 1) cuerpo.asistencia_ids = ids
     else if (ids.length === 1) cuerpo.asistencia_id = ids[0]
   }
   if (motivo && motivo.tipo_referencia === 'EXEQUIA' && r.exequiaId) cuerpo.exequia_id = r.exequiaId
   if (motivo && motivo.tipo_referencia === 'TEXTO' && !vacio(r.texto)) cuerpo.referencia_texto = texto(r.texto)
-  if (motivo && motivo.tipo_referencia === 'TRASLADO' && r.asistenciaId) {
-    cuerpo.asistencia_id = r.asistenciaId
+  if (motivo && motivo.tipo_referencia === 'TRASLADO' && asistenciasDe(r).length) {
     if (estado.destino.sedeId) cuerpo.destino_sede_id = estado.destino.sedeId
     else if (estado.destino.otro && !vacio(estado.destino.texto)) cuerpo.destino_texto = texto(estado.destino.texto)
   }

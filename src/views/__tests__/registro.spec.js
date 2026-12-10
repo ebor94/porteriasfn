@@ -557,7 +557,9 @@ test('traslado de seres queridos: asistencia en traslado y destino "otro" escrit
   const base = porteria.get.getMockImplementation()
   porteria.get.mockImplementation(async (url, cfg) => {
     if (url === '/catalogos/motivos') return { data: [TRASLADO] }
-    if (url === '/catalogos/asistencias') return { data: [{ id: 30, codigo: 'H360-30', nombre_ser_querido: 'Luis', estado: 'SALA' }] }
+    if (url === '/catalogos/asistencias') {
+      return { data: [{ id: 30, codigo: 'H360-30', nombre_ser_querido: 'Luis', estado: 'SALA' }, { id: 31, codigo: 'H360-31', nombre_ser_querido: 'Rosa', estado: 'ENCOFRADO' }] }
+    }
     return base(url, cfg)
   })
   porteria.post.mockResolvedValueOnce({ data: { id: 3, sentido: 'SALIDA', placa: 'ABC123' } })
@@ -576,7 +578,11 @@ test('traslado de seres queridos: asistencia en traslado y destino "otro" escrit
   await vi.advanceTimersByTimeAsync(300)
   await flushPromises()
   expect(porteria.get).toHaveBeenCalledWith('/catalogos/asistencias', { params: { q: undefined, para: 'TRASLADO' } })
-  await w.get('[data-test=buscable-item]').trigger('click')
+  // Se pueden elegir varios Seres Queridos, como en el motivo de asistencia.
+  await w.findAll('[data-test=buscable-item]')[0].trigger('click')
+  await w.findAll('[data-test=buscable-item]')[1].trigger('click')
+  expect(w.get('[data-test=registro-asistencias-elegidas]').text()).toContain('H360-30 · Luis')
+  expect(w.get('[data-test=registro-asistencias-elegidas]').text()).toContain('H360-31 · Rosa')
   await avanzar(w)
   expect(w.get('[data-test=registro-error]').text()).toBe('Elige el destino')
   await w.get('[data-test=registro-destino-sede-1]').trigger('click')
@@ -589,7 +595,7 @@ test('traslado de seres queridos: asistencia en traslado y destino "otro" escrit
   expect(w.get('[data-test=paso-confirmar]').text()).toContain('Destino: Cementerio Central')
   await avanzar(w)
   expect(porteria.post).toHaveBeenCalledWith('/eventos', expect.objectContaining({
-    motivo_id: 7, asistencia_id: 30, destino_texto: 'Cementerio Central'
+    motivo_id: 7, asistencia_ids: [30, 31], destino_texto: 'Cementerio Central'
   }))
   expect(porteria.post.mock.calls[0][1]).not.toHaveProperty('destino_sede_id')
 })

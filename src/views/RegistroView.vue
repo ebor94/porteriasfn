@@ -239,9 +239,6 @@ const buscarExequia = (q) => catalogos.exequias({ q: q || undefined, placa: esta
 function elegirAsistencia(a) {
   estado.referencia = alternarAsistencia(estado.referencia, a)
 }
-function elegirAsistenciaTraslado(a) {
-  estado.referencia = { asistenciaId: a.id, exequiaId: null, texto: '', etiqueta: `${a.codigo} · ${a.nombre_ser_querido}` }
-}
 function elegirAdicionalDeLista(a, c) {
   Object.assign(a, { modo: 'ad', usuario: c.usuario, nombre: c.nombre, documento: '' })
 }
@@ -376,14 +373,17 @@ const etiquetaExequia = (x) => `${x.es_de_la_placa ? '★ ' : ''}${x.tipo || 'Ex
       </section>
 
       <section v-else-if="paso === 'referencia'" class="space-y-3" data-test="paso-referencia">
-        <p v-if="estado.referencia.etiqueta && motivo.tipo_referencia !== 'ASISTENCIA'" class="tarjeta">Elegida: {{ estado.referencia.etiqueta }}</p>
+        <p v-if="estado.referencia.etiqueta && !['ASISTENCIA', 'TRASLADO'].includes(motivo.tipo_referencia)" class="tarjeta">Elegida: {{ estado.referencia.etiqueta }}</p>
+        <ul
+          v-if="['ASISTENCIA', 'TRASLADO'].includes(motivo.tipo_referencia) && asistenciasDe(estado.referencia).length"
+          class="tarjeta space-y-2" data-test="registro-asistencias-elegidas"
+        >
+          <li v-for="a in asistenciasDe(estado.referencia)" :key="a.id" class="flex items-center justify-between gap-3">
+            <span>{{ a.etiqueta }}</span>
+            <button type="button" class="btn-secundario" :data-test="`registro-asistencia-quitar-${a.id}`" @click="elegirAsistencia(a)">Quitar</button>
+          </li>
+        </ul>
         <template v-if="motivo.tipo_referencia === 'ASISTENCIA'">
-          <ul v-if="asistenciasDe(estado.referencia).length" class="tarjeta space-y-2" data-test="registro-asistencias-elegidas">
-            <li v-for="a in asistenciasDe(estado.referencia)" :key="a.id" class="flex items-center justify-between gap-3">
-              <span>{{ a.etiqueta }}</span>
-              <button type="button" class="btn-secundario" :data-test="`registro-asistencia-quitar-${a.id}`" @click="elegirAsistencia(a)">Quitar</button>
-            </li>
-          </ul>
           <p class="etiqueta">Asistencias (puedes elegir uno o más seres queridos)</p>
           <ListaBuscable
             :buscar="buscarAsistencia" :etiqueta="(a) => `${asistenciasDe(estado.referencia).some((x) => x.id === a.id) ? '✓ ' : ''}${a.codigo} · ${a.nombre_ser_querido}`" :clave="(a) => a.id"
@@ -398,10 +398,10 @@ const etiquetaExequia = (x) => `${x.es_de_la_placa ? '★ ' : ''}${x.tipo || 'Ex
           />
         </template>
         <template v-else-if="motivo.tipo_referencia === 'TRASLADO'">
-          <p class="etiqueta">Asistencia (encofrado, encuentro o velación)</p>
+          <p class="etiqueta">Asistencias en encofrado, encuentro o velación (puedes elegir uno o más seres queridos)</p>
           <ListaBuscable
-            :buscar="buscarAsistenciaTraslado" :etiqueta="(a) => `${a.codigo} · ${a.nombre_ser_querido}`" :clave="(a) => a.id"
-            :seleccionado="estado.referencia.asistenciaId" placeholder="Código, ser querido o contrato" inmediata @elegir="elegirAsistenciaTraslado"
+            :buscar="buscarAsistenciaTraslado" :etiqueta="(a) => `${asistenciasDe(estado.referencia).some((x) => x.id === a.id) ? '✓ ' : ''}${a.codigo} · ${a.nombre_ser_querido}`" :clave="(a) => a.id"
+            placeholder="Código, ser querido o contrato" inmediata @elegir="elegirAsistencia"
           />
           <p class="etiqueta pt-2">Destino</p>
           <div class="grid grid-cols-2 gap-2" data-test="registro-destinos">
