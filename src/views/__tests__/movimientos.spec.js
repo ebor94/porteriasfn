@@ -8,6 +8,7 @@ vi.mock('vue-toastification', () => ({ useToast: () => ({ success: vi.fn(), erro
 import { porteria } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import MovimientosView from '@/views/MovimientosView.vue'
+import { hoyLocal, horaCorta, fechaCorta } from '@/utils/fechas'
 
 const reciente = () => new Date(Date.now() - 2 * 60000).toISOString()
 
@@ -219,4 +220,66 @@ test('muestra la referencia, las observaciones y el motivo de anulación de cada
   expect(filas[1].find('[data-test=movimiento-observaciones]').exists()).toBe(false)
   expect(filas[2].find('[data-test=movimiento-referencia]').exists()).toBe(false)
   expect(filas[2].get('[data-test=movimiento-anulado-motivo]').text()).toBe('Motivo de la anulación: Placa equivocada')
+})
+
+test('por defecto consulta el día de hoy', async () => {
+  const w = montar()
+  await flushPromises()
+  const hoy = hoyLocal()
+  expect(porteria.get).toHaveBeenCalledWith('/eventos', { params: { desde: hoy, hasta: hoy } })
+  expect(w.get('[data-test=movimientos-desde]').element.value).toBe(hoy)
+  expect(w.get('[data-test=movimientos-hasta]').element.value).toBe(hoy)
+})
+
+test('consulta un rango de fechas y muestra la fecha en cada movimiento', async () => {
+  const w = montar()
+  await flushPromises()
+  porteria.get.mockResolvedValueOnce({ data: { items: [
+    { id: 9, sentido: 'INGRESO', placa: 'OLD1', tipo_vehiculo: 'PROPIO', motivo: { nombre: 'Tanqueo' }, conductor_nombre: 'Juan', registrado_por: 'g1', registrado_at: '2026-12-02T15:30:00.000Z', anulado: false, inconsistente: false }
+  ], total: 1 } })
+  await w.get('[data-test=movimientos-desde]').setValue('2026-12-01')
+  await w.get('[data-test=movimientos-hasta]').setValue('2026-12-05')
+  await w.get('[data-test=movimientos-consultar]').trigger('click')
+  await flushPromises()
+  expect(porteria.get).toHaveBeenLastCalledWith('/eventos', { params: { desde: '2026-12-01', hasta: '2026-12-05' } })
+  const fila = w.get('[data-test=movimiento-fila]')
+  expect(fila.text()).toContain(`${fechaCorta(hoyLocal(new Date('2026-12-02T15:30:00.000Z')))} ${horaCorta('2026-12-02T15:30:00.000Z')}`)
+  expect(fila.find('[data-test=movimiento-anular]').exists()).toBe(false)
+})
+
+test('cargar más sigue en el rango consultado', async () => {
+  porteria.get.mockResolvedValueOnce({ data: { items: [{ id: 1, sentido: 'SALIDA', placa: 'CAR1', motivo: { nombre: 'T' }, registrado_por: 'g1', registrado_at: reciente(), anulado: false }], total: 2 } })
+  const w = montar()
+  await flushPromises()
+  porteria.get.mockResolvedValueOnce({ data: { items: [{ id: 5, sentido: 'SALIDA', placa: 'A', motivo: { nombre: 'T' }, registrado_por: 'g1', registrado_at: '2026-12-02T15:30:00.000Z', anulado: false }], total: 2 } })
+  await w.get('[data-test=movimientos-desde]').setValue('2026-12-01')
+  await w.get('[data-test=movimientos-consultar]').trigger('click')
+  await flushPromises()
+  porteria.get.mockResolvedValueOnce({ data: { items: [{ id: 6, sentido: 'SALIDA', placa: 'B', motivo: { nombre: 'T' }, registrado_por: 'g1', registrado_at: '2026-12-02T16:30:00.000Z', anulado: false }], total: 2, pagina: 2 } })
+  await w.get('[data-test=movimientos-mas]').trigger('click')
+  await flushPromises()
+  expect(porteria.get).toHaveBeenLastCalledWith('/eventos', { params: { desde: '2026-12-01', hasta: hoyLocal(), pagina: 2 } })
+})
+
+test('una fecha inicial posterior a la final no consulta y lo dice', async () => {
+  const w = montar()
+  await flushPromises()
+  porteria.get.mockClear()
+  await w.get('[data-test=movimientos-desde]').setValue('2026-12-10')
+  await w.get('[data-test=movimientos-hasta]').setValue('2026-12-05')
+  await w.get('[data-test=movimientos-consultar]').trigger('click')
+  await flushPromises()
+  expect(porteria.get).not.toHaveBeenCalled()
+  expect(w.get('[data-test=movimientos-error]').text()).toBe('La fecha inicial es posterior a la final')
+})
+
+test('sin movimientos en un rango que no es hoy lo dice así', async () => {
+  const w = montar()
+  await flushPromises()
+  porteria.get.mockResolvedValueOnce({ data: { items: [], total: 0 } })
+  await w.get('[data-test=movimientos-desde]').setValue('2026-12-01')
+  await w.get('[data-test=movimientos-hasta]').setValue('2026-12-02')
+  await w.get('[data-test=movimientos-consultar]').trigger('click')
+  await flushPromises()
+  expect(w.text()).toContain('Sin movimientos en esas fechas.')
 })

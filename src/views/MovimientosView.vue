@@ -1,11 +1,11 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useToast } from 'vue-toastification'
 import MarcoGuarda from '@/components/MarcoGuarda.vue'
 import DialogoTexto from '@/components/DialogoTexto.vue'
 import { useEventosStore } from '@/stores/eventos'
 import { useAuthStore } from '@/stores/auth'
-import { horaCorta } from '@/utils/fechas'
+import { horaCorta, hoyLocal, fechaCorta } from '@/utils/fechas'
 import { puedeEditar } from '@/utils/permisos'
 import { referenciaLegible, motivoLegible } from '@/utils/referencia'
 import { nombresConductores } from '@/utils/conductores'
@@ -18,14 +18,27 @@ const cargando = ref(true)
 const procesando = ref(new Set())
 const dialogo = ref(null) // { tipo: 'anular' | 'km', evento }
 const cargandoMas = ref(false)
+const desde = ref(hoyLocal())
+const hasta = ref(hoyLocal())
+// Lo consultado (no lo que está escrito en los campos todavía sin consultar).
+const soloHoy = computed(() => eventos.desde === hoyLocal() && eventos.hasta === hoyLocal())
+const cuando = (valor) => (soloHoy.value ? horaCorta(valor) : `${fechaCorta(hoyLocal(new Date(valor)))} ${horaCorta(valor)}`)
 
 onMounted(cargar)
 
 async function cargar() {
   error.value = ''
+  if (!desde.value || !hasta.value) {
+    error.value = 'Indica las dos fechas'
+    return
+  }
+  if (desde.value > hasta.value) {
+    error.value = 'La fecha inicial es posterior a la final'
+    return
+  }
   cargando.value = true
   try {
-    await eventos.cargarDelDia()
+    await eventos.cargarRango(desde.value, hasta.value)
   } catch (e) {
     error.value = e.message
   } finally {
@@ -80,16 +93,29 @@ async function aceptar(valor) {
 </script>
 
 <template>
-  <MarcoGuarda titulo="Movimientos de hoy">
+  <MarcoGuarda titulo="Movimientos">
+    <form class="tarjeta mb-3 grid grid-cols-2 gap-3 items-end" data-test="movimientos-filtro" @submit.prevent="cargar">
+      <div>
+        <label class="etiqueta" for="mov-desde">Desde</label>
+        <input id="mov-desde" v-model="desde" type="date" class="campo" :max="hoyLocal()" data-test="movimientos-desde" />
+      </div>
+      <div>
+        <label class="etiqueta" for="mov-hasta">Hasta</label>
+        <input id="mov-hasta" v-model="hasta" type="date" class="campo" :max="hoyLocal()" data-test="movimientos-hasta" />
+      </div>
+      <button type="button" class="btn-primario col-span-2" :disabled="cargando" data-test="movimientos-consultar" @click="cargar">
+        {{ cargando ? 'Consultando…' : 'Consultar' }}
+      </button>
+    </form>
     <p v-if="error" class="aviso-error mb-3" role="alert" data-test="movimientos-error">{{ error }}</p>
     <p v-if="cargando && !eventos.delDia.length" class="text-gray-600">Cargando…</p>
-    <p v-else-if="!eventos.delDia.length && !error" class="text-gray-600">Sin movimientos hoy.</p>
+    <p v-else-if="!eventos.delDia.length && !error" class="text-gray-600">{{ soloHoy ? 'Sin movimientos hoy.' : 'Sin movimientos en esas fechas.' }}</p>
     <p v-if="eventos.total > eventos.delDia.length" class="text-gray-600 mb-3" data-test="movimientos-parcial">Mostrando {{ eventos.delDia.length }} de {{ eventos.total }}</p>
     <ul class="space-y-3">
       <li v-for="e in eventos.delDia" :key="e.id" class="tarjeta space-y-2" :class="e.anulado ? 'opacity-60' : ''" data-test="movimiento-fila">
         <div class="flex items-center justify-between gap-2">
           <p class="text-lg font-bold">
-            {{ horaCorta(e.registrado_at) }} · {{ e.sentido === 'INGRESO' ? 'Ingreso' : 'Salida' }} · <span class="tracking-wider">{{ e.placa }}</span>
+            {{ cuando(e.registrado_at) }} · {{ e.sentido === 'INGRESO' ? 'Ingreso' : 'Salida' }} · <span class="tracking-wider">{{ e.placa }}</span>
           </p>
           <span v-if="e.anulado" class="rounded-lg bg-gray-200 px-2 py-1 text-sm" data-test="movimiento-anulado">Anulado</span>
           <span v-else-if="e.inconsistente" class="rounded-lg bg-amber-100 text-amber-900 px-2 py-1 text-sm" data-test="movimiento-inconsistente">Inconsistente</span>

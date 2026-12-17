@@ -3,15 +3,20 @@ import { porteria } from '@/services/api'
 import { hoyLocal } from '@/utils/fechas'
 
 export const useEventosStore = defineStore('eventos', {
-  state: () => ({ delDia: [], total: 0, pagina: 1, dia: null, sinMas: false }),
+  // delDia: los movimientos del rango consultado (por defecto, hoy).
+  state: () => ({ delDia: [], total: 0, pagina: 1, desde: null, hasta: null, sinMas: false }),
   actions: {
     async registrar(cuerpo) {
       return (await porteria.post('/eventos', cuerpo)).data
     },
-    // Primera página (50): suficiente para el día de una sede; si no, el admin consulta en reportes.
-    async cargarDelDia(hoy = hoyLocal()) {
-      const { data } = await porteria.get('/eventos', { params: { desde: hoy, hasta: hoy } })
-      this.dia = hoy
+    cargarDelDia(hoy = hoyLocal()) {
+      return this.cargarRango(hoy, hoy)
+    },
+    // Primera página (50) del rango, siempre de la sede del guarda (lo limita el servidor).
+    async cargarRango(desde, hasta) {
+      const { data } = await porteria.get('/eventos', { params: { desde, hasta } })
+      this.desde = desde
+      this.hasta = hasta
       this.delDia = data.items
       this.total = data.total
       this.pagina = data.pagina ?? 1
@@ -19,7 +24,7 @@ export const useEventosStore = defineStore('eventos', {
     },
     // Si entraron registros nuevos mientras tanto, la página siguiente puede repetir filas: se omiten.
     async cargarMas() {
-      const { data } = await porteria.get('/eventos', { params: { desde: this.dia, hasta: this.dia, pagina: this.pagina + 1 } })
+      const { data } = await porteria.get('/eventos', { params: { desde: this.desde, hasta: this.hasta, pagina: this.pagina + 1 } })
       const vistos = new Set(this.delDia.map((e) => e.id))
       const nuevos = data.items.filter((e) => !vistos.has(e.id))
       this.delDia.push(...nuevos)
